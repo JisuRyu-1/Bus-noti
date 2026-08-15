@@ -149,6 +149,10 @@
 </header>
 
 <main>
+  <div class="row" id="setupToggleRow" style="margin-bottom:10px;" hidden>
+    <button type="button" id="setupToggleBtn" class="secondary">⚙️ 설정 보기/수정</button>
+  </div>
+  <div id="setupSections">
   <section class="panel" aria-labelledby="naver-heading">
     <h2 id="naver-heading">1. 네이버 지도 API 키 입력</h2>
     <div class="field">
@@ -310,6 +314,7 @@
       <label for="notifyCheckbox" style="font-weight:400;">브라우저 알림 사용 (버스가 5분 이내로 다가오면 알림)</label>
     </div>
   </section>
+  </div>
 
   <section class="panel" id="dashboard" aria-labelledby="dashboard-heading">
     <div class="mode-row">
@@ -378,6 +383,9 @@
     corsProxyUrlInput: document.getElementById("corsProxyUrl"),
     saveProxyBtn: document.getElementById("saveProxyBtn"),
     proxySavedNote: document.getElementById("proxySavedNote"),
+    setupSections: document.getElementById("setupSections"),
+    setupToggleRow: document.getElementById("setupToggleRow"),
+    setupToggleBtn: document.getElementById("setupToggleBtn"),
     findRouteBtn: document.getElementById("findRouteBtn"),
     routeFindNote: document.getElementById("routeFindNote"),
     dirToWork: document.getElementById("dirToWork"),
@@ -1046,6 +1054,26 @@
     }
     restartAutoRefresh();
   }
+
+  // ---------- 최초 설정 완료 시 1~5번 섹션 접기 ----------
+
+  function isSetupComplete() {
+    return !!(localStorage.getItem("naver_ncp_key_id") && getServiceKey() && (stopToWorkConfig || stopToHomeConfig));
+  }
+
+  function setSetupVisible(visible) {
+    el.setupSections.hidden = !visible;
+    el.setupToggleBtn.textContent = visible ? "⚙️ 설정 접기" : "⚙️ 설정 보기/수정";
+  }
+
+  if (isSetupComplete()) {
+    setSetupVisible(false);
+    el.setupToggleRow.hidden = false;
+  }
+
+  el.setupToggleBtn.addEventListener("click", function () {
+    setSetupVisible(el.setupSections.hidden);
+  });
 
   restartAutoRefresh();
 })();
