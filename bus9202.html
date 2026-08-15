@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>9202 Commute Assistant</title>
+<style>
+  :root {
+    color-scheme: light;
+    --blue: #1a56db;
+    --blue-dark: #123a99;
+    --text: #111827;
+    --muted: #4b5563;
+    --border: #9ca3af;
+    --bg: #ffffff;
+    --panel: #f3f4f6;
+    --error-bg: #fef2f2;
+    --error-border: #b91c1c;
+    --error-text: #7f1d1d;
+    --ok-bg: #ecfdf5;
+    --ok-border: #047857;
+    --ok-text: #064e3b;
+    --warn-bg: #fffbeb;
+    --warn-border: #b45309;
+    --warn-text: #78350f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.5;
+  }
+  header {
+    padding: 20px 16px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .subtitle { font-size: 14px; color: var(--muted); margin: 0; }
+  main { max-width: 780px; margin: 0 auto; padding: 16px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .panel h2 { font-size: 16px; margin: 0 0 10px; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .field-inline { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  label { font-size: 14px; font-weight: 600; }
+  label.light { font-weight: 400; }
+  input[type="text"], input[type="number"], select {
+    font-size: 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    min-height: 44px;
+  }
+  input[type="text"], select { width: 100%; }
+  input[type="number"] { width: 100px; }
+  input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: 2px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button {
+    font-size: 15px;
+    font-weight: 600;
+    padding: 10px 16px;
+    min-height: 44px;
+    min-width: 44px;
+    border-radius: 6px;
+    border: 1px solid var(--blue);
+    background: var(--blue);
+    color: #ffffff;
+    cursor: pointer;
+  }
+  button:hover { background: var(--blue-dark); }
+  button:disabled { background: #d1d5db; border-color: #9ca3af; color: #4b5563; cursor: not-allowed; }
+  button.secondary { background: #ffffff; color: var(--blue); }
+  button.secondary:hover { background: #eef2ff; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  input[type="checkbox"] { width: 20px; height: 20px; }
+  #map {
+    height: 380px;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 16px;
+  }
+  #status {
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+  }
+  #status[data-state="error"] { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
+  #status[data-state="ok"] { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+  #status[data-state="loading"] { background: #eff6ff; border-color: var(--blue); color: var(--blue-dark); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  caption { text-align: left; font-weight: 600; margin-bottom: 8px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+  th { background: #e5e7eb; }
+  details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  details ol, details ul { padding-left: 20px; }
+  details a { color: var(--blue); }
+  .note { font-size: 13px; color: var(--muted); }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: var(--text); }
+
+  /* 대시보드 */
+  #dashboard { border-width: 2px; }
+  .mode-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+  .mode-title { font-size: 18px; font-weight: 700; }
+  .banner {
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 14px;
+    border: 2px solid var(--border);
+  }
+  .banner[data-level="green"] { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+  .banner[data-level="yellow"] { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+  .banner[data-level="red"] { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
+  .banner-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+  .banner-sub { font-size: 14px; margin: 0; }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .metric {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .metric .value { font-size: 22px; font-weight: 700; }
+  .metric .label { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚌 9202 Commute Assistant</h1>
+  <p class="subtitle">하남(학암동) ↔ 강남(논현동) 직행좌석버스 · 버스 위치만이 아니라 "지금 출발해야 하는지"까지 안내</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="naver-heading">
+    <h2 id="naver-heading">1. 네이버 지도 API 키 입력</h2>
+    <div class="field">
+      <label for="ncpKeyId">Client ID (ncpKeyId)<span aria-hidden="true">*</span> <span class="note">필수 입력</span></label>
+      <input type="text" id="ncpKeyId" name="ncpKeyId" autocomplete="off"
+             placeholder="네이버클라우드플랫폼(NCP)에서 발급받은 Client ID를 붙여넣으세요" />
+    </div>
+    <div class="row">
+      <button type="button" id="loadMapBtn">지도 불러오기</button>
+      <span class="note" id="mapLoadNote" role="status"></span>
+    </div>
+    <details style="margin-top:10px;">
+      <summary>네이버 지도 키는 어디서 받나요? (최초 1회만 필요)</summary>
+      <ol>
+        <li><a href="https://console.ncloud.com/" target="_blank" rel="noopener">console.ncloud.com</a> 가입(무료) 후 <strong>AI·NAVER API &gt; Application Service &gt; Maps</strong> 이동</li>
+        <li>"이용 신청"에서 <strong>Web Dynamic Map</strong> 선택 후 Application 등록</li>
+        <li><strong>Web 서비스 URL은 포트·경로 없이 <code>http://localhost</code>만 입력</strong></li>
+        <li>발급된 <strong>Client ID</strong>를 위 입력창에 붙여넣고 "지도 불러오기" 클릭</li>
+      </ol>
+      <p class="note">
+        ⚠️ 이 파일을 더블클릭으로 바로 열면 지도가 뜨지 않습니다. 폴더에서 <code>python3 -m http.server 8000</code> 실행 후
+        <code>http://localhost:8000/bus9202.html</code>로 접속해주세요.
+      </p>
+    </details>
+  </section>
+
+  <section class="panel" aria-labelledby="gbis-heading">
+    <h2 id="gbis-heading">2. 공공데이터포털(GBIS) 서비스키 입력</h2>
+    <div class="field">
+      <label for="serviceKey">서비스키 (인증키)<span aria-hidden="true">*</span> <span class="note">필수 입력</span></label>
+      <input type="text" id="serviceKey" name="serviceKey" autocomplete="off"
+             placeholder="공공데이터포털에서 발급받은 Decoding 키를 붙여넣으세요" />
+    </div>
+    <div class="row">
+      <button type="button" id="saveKeyBtn">브라우저에 저장</button>
+      <span class="note" id="keySavedNote" role="status"></span>
+    </div>
+    <details style="margin-top:10px;">
+      <summary>서비스키는 어디서 받나요? (최초 1회만 필요)</summary>
+      <ol>
+        <li><a href="https://www.data.go.kr/data/15080648/openapi.do" target="_blank" rel="noopener">경기도_버스위치정보 조회</a>, <a href="https://www.data.go.kr/data/15080346/openapi.do" target="_blank" rel="noopener">경기도_버스노선정보 조회</a>, 경기도_버스도착정보 조회 3개 서비스에 모두 "활용신청" (같은 제공기관, 대부분 즉시 승인)</li>
+        <li>마이페이지 &gt; 오픈API &gt; 활용신청 현황에서 <strong>일반 인증키(Decoding)</strong> 복사</li>
+        <li>위 입력창에 붙여넣고 "브라우저에 저장" 클릭 (이 브라우저에만 저장됨)</li>
+      </ol>
+      <p class="note">위치·도착정보 조회 시 CORS 우회를 위해 공개 프록시(allorigins.win)를 경유합니다. 민감한 용도로 발급받은 키라면 재발급을 권장합니다.</p>
+    </details>
+  </section>
+
+  <section class="panel" aria-labelledby="route-heading">
+    <h2 id="route-heading">3. 노선 &amp; 탑승 정류장 설정</h2>
+    <div class="row" style="margin-bottom:10px;">
+      <button type="button" id="findRouteBtn">노선 자동 탐색</button>
+      <span class="note" id="routeFindNote" role="status"></span>
+    </div>
+
+    <div class="field">
+      <label for="dirToWork">출근(집→강남) 방향 노선</label>
+      <select id="dirToWork" disabled><option value="">먼저 "노선 자동 탐색"을 실행하세요</option></select>
+    </div>
+    <div class="field">
+      <label for="stopToWork">출근 탑승 정류장 (집 근처)</label>
+      <select id="stopToWork" disabled><option value="">노선을 먼저 선택하세요</option></select>
+    </div>
+
+    <div class="field">
+      <label for="dirToHome">퇴근(강남→집) 방향 노선</label>
+      <select id="dirToHome" disabled><option value="">먼저 "노선 자동 탐색"을 실행하세요</option></select>
+    </div>
+    <div class="field">
+      <label for="stopToHome">퇴근 탑승 정류장 (회사 근처)</label>
+      <select id="stopToHome" disabled><option value="">노선을 먼저 선택하세요</option></select>
+    </div>
+    <p class="note">자동 탐색은 정류소명에 "하남/학암/위례" 포함 여부로 방향을 추정합니다. 목록의 시작→종점 표기를 보고 실제 방향과 다르면 직접 다른 노선을 선택해주세요.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="location-heading">
+    <h2 id="location-heading">4. 집 · 회사 위치 설정 (지도 클릭)</h2>
+    <p class="note">아래 버튼을 누른 뒤 지도를 클릭하면 그 위치가 저장됩니다. 도보 시간을 자동 계산하는 데 사용됩니다(직선거리 기반 추정치).</p>
+    <div class="row">
+      <button type="button" id="setHomeBtn" class="secondary">🏠 지도에서 집 위치 클릭</button>
+      <button type="button" id="setWorkBtn" class="secondary">🏢 지도에서 회사 위치 클릭</button>
+    </div>
+    <p class="note" id="locationNote" role="status" style="margin-top:8px;"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">5. 개인 설정</h2>
+    <div class="field-inline">
+      <label for="bufferMin">여유 시간(분)</label>
+      <input type="number" id="bufferMin" min="0" max="30" step="1" value="2" />
+    </div>
+    <div class="field-inline">
+      <label class="light"><input type="radio" name="walkMode" value="auto" id="walkModeAuto" checked /> 도보시간 자동 계산(직선거리 기반)</label>
+    </div>
+    <div class="field-inline">
+      <label for="walkSpeed" class="light">도보 속도(m/분)</label>
+      <input type="number" id="walkSpeed" min="30" max="150" step="5" value="75" />
+      <span class="note">기본 75m/분 ≈ 시속 4.5km, 실제 도로 경로 기준이 아닌 추정치입니다</span>
+    </div>
+    <div class="field-inline">
+      <label class="light"><input type="radio" name="walkMode" value="manual" id="walkModeManual" /> 도보시간 직접 입력(분)</label>
+      <input type="number" id="manualWalkMin" min="0" max="60" step="1" value="5" />
+    </div>
+    <div class="field-inline">
+      <label for="refreshSec">새로고침 주기(초)</label>
+      <select id="refreshSec">
+        <option value="15">15초</option>
+        <option value="30" selected>30초</option>
+        <option value="60">60초</option>
+        <option value="120">120초</option>
+      </select>
+    </div>
+    <div class="checkbox-row" style="margin-bottom:10px;">
+      <input type="checkbox" id="autoModeCheckbox" checked />
+      <label for="autoModeCheckbox" style="font-weight:400;">자동 모드 사용 (평일 06:00–11:00 출근 / 16:00–22:00 퇴근, 그 외 시간은 수동 모드 유지)</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="notifyCheckbox" />
+      <label for="notifyCheckbox" style="font-weight:400;">브라우저 알림 사용 (버스가 5분 이내로 다가오면 알림)</label>
+    </div>
+  </section>
+
+  <section class="panel" id="dashboard" aria-labelledby="dashboard-heading">
+    <div class="mode-row">
+      <span class="mode-title" id="modeTitle">🚌 9202 Commute Assistant</span>
+      <div class="row">
+        <button type="button" id="toggleModeBtn" class="secondary">출근/퇴근 전환</button>
+        <button type="button" id="checkNowBtn">지금 확인하기</button>
+      </div>
+    </div>
+
+    <div id="status" role="status" aria-live="polite" data-state="idle">위 1~4단계를 설정한 뒤 "지금 확인하기"를 눌러주세요.</div>
+
+    <div class="banner" id="banner" data-level="yellow" hidden>
+      <p class="banner-title" id="bannerTitle">-</p>
+      <p class="banner-sub" id="bannerSub">-</p>
+    </div>
+
+    <div class="metrics" id="metrics" hidden>
+      <div class="metric"><div class="value" id="metricEta">-</div><div class="label">다음 버스</div></div>
+      <div class="metric"><div class="value" id="metricWalk">-</div><div class="label">🚶 도보</div></div>
+      <div class="metric"><div class="value" id="metricBuffer">-</div><div class="label">⏱ 여유시간</div></div>
+      <div class="metric"><div class="value" id="metricRemain">-</div><div class="label">남는 시간</div></div>
+      <div class="metric"><div class="value" id="metricStops">-</div><div class="label">남은 정류장</div></div>
+    </div>
+
+    <div id="map" role="img" aria-label="9202번 버스 노선 지도"></div>
+
+    <table id="busTable">
+      <caption id="table-heading">현재 운행 중인 9202번 버스</caption>
+      <thead>
+        <tr>
+          <th scope="col">차량번호</th>
+          <th scope="col">상태</th>
+          <th scope="col">기준 정류소</th>
+          <th scope="col">혼잡도</th>
+          <th scope="col">잔여좌석</th>
+        </tr>
+      </thead>
+      <tbody id="busTableBody">
+        <tr><td colspan="5" class="note">아직 조회하지 않았습니다.</td></tr>
+      </tbody>
+    </table>
+    <p class="note" style="margin-top:10px;">
+      ※ 버스 위치는 정밀 GPS가 아닌 "가장 최근 통과/도착 정류소" 기준이며, 도보시간은 실제 도로 경로가 아닌 직선거리 기반 추정치입니다. 두 값 모두 참고용으로만 사용하세요.
+    </p>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var ROUTE_KEYWORD = "9202";
+  var GG_BASE = "https://apis.data.go.kr/6410000";
+  var CORS_PROXY = "https://api.allorigins.win/raw?url=";
+  var WALK_DETOUR_FACTOR = 1.3; // 직선거리 -> 대략적 도보 경로 보정 계수
+  var NOTIFY_LEAD_MIN = 5;
+
+  var el = {
+    ncpKeyInput: document.getElementById("ncpKeyId"),
+    loadMapBtn: document.getElementById("loadMapBtn"),
+    mapLoadNote: document.getElementById("mapLoadNote"),
+    serviceKeyInput: document.getElementById("serviceKey"),
+    saveKeyBtn: document.getElementById("saveKeyBtn"),
+    keySavedNote: document.getElementById("keySavedNote"),
+    findRouteBtn: document.getElementById("findRouteBtn"),
+    routeFindNote: document.getElementById("routeFindNote"),
+    dirToWork: document.getElementById("dirToWork"),
+    stopToWork: document.getElementById("stopToWork"),
+    dirToHome: document.getElementById("dirToHome"),
+    stopToHome: document.getElementById("stopToHome"),
+    setHomeBtn: document.getElementById("setHomeBtn"),
+    setWorkBtn: document.getElementById("setWorkBtn"),
+    locationNote: document.getElementById("locationNote"),
+    bufferMin: document.getElementById("bufferMin"),
+    walkModeAuto: document.getElementById("walkModeAuto"),
+    walkModeManual: document.getElementById("walkModeManual"),
+    walkSpeed: document.getElementById("walkSpeed"),
+    manualWalkMin: document.getElementById("manualWalkMin"),
+    refreshSec: document.getElementById("refreshSec"),
+    autoModeCheckbox: document.getElementById("autoModeCheckbox"),
+    notifyCheckbox: document.getElementById("notifyCheckbox"),
+    modeTitle: document.getElementById("modeTitle"),
+    toggleModeBtn: document.getElementById("toggleModeBtn"),
+    checkNowBtn: document.getElementById("checkNowBtn"),
+    status: document.getElementById("status"),
+    banner: document.getElementById("banner"),
+    bannerTitle: document.getElementById("bannerTitle"),
+    bannerSub: document.getElementById("bannerSub"),
+    metrics: document.getElementById("metrics"),
+    metricEta: document.getElementById("metricEta"),
+    metricWalk: document.getElementById("metricWalk"),
+    metricBuffer: document.getElementById("metricBuffer"),
+    metricRemain: document.getElementById("metricRemain"),
+    metricStops: document.getElementById("metricStops"),
+    tableBody: document.getElementById("busTableBody")
+  };
+
+  var map = null;
+  var busMarkers = [];
+  var busInfoWindows = [];
+  var homeMarker = null, workMarker = null, stopMarker = null;
+  var routePolyline = null;
+  var pendingLocationTarget = null; // 'home' | 'work' | null
+
+  var routeCandidates = [];       // getBusRouteListv2 결과 (routeName === 9202)
+  var stationCache = {};          // routeId -> { bySeq:{}, list:[] }
+  var stopToWorkConfig = loadJson("commute_stop_to_work", null);
+  var stopToHomeConfig = loadJson("commute_stop_to_home", null);
+  var homeLoc = loadJson("commute_home", null);
+  var workLoc = loadJson("commute_work", null);
+  var manualMode = localStorage.getItem("commute_manual_mode") || "출근";
+  var currentMode = manualMode;
+  var refreshTimer = null;
+  var lastNotifiedKey = null;
+
+  var settings = Object.assign({
+    bufferMin: 2,
+    walkMode: "auto",
+    walkSpeedMpm: 75,
+    manualWalkMin: 5,
+    refreshSec: 30,
+    autoMode: true,
+    notify: false
+  }, loadJson("commute_settings", {}));
+
+  var STATE_LABEL = { "0": "이동 중 (교차로 통과)", "1": "정류소 도착", "2": "정류소 출발" };
+  var CROWD_LABEL = { "1": "여유", "2": "보통", "3": "혼잡", "4": "매우 혼잡" };
+
+  // ---------- 공통 유틸 ----------
+
+  function loadJson(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v ? JSON.parse(v) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function saveJson(key, value) { localStorage.setItem(key, JSON.stringify(value)); }
+
+  function setStatus(message, state) {
+    el.status.textContent = message;
+    el.status.setAttribute("data-state", state || "idle");
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function apiUrl(path, params) {
+    var qs = Object.keys(params)
+      .map(function (k) { return k + "=" + encodeURIComponent(params[k]); })
+      .join("&");
+    var target = GG_BASE + path + "?" + qs;
+    return CORS_PROXY + encodeURIComponent(target);
+  }
+
+  function fetchJson(url) {
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("네트워크 오류 (HTTP " + res.status + ")");
+      return res.json();
+    });
+  }
+
+  function extractItems(data) {
+    try {
+      var items = data.response.body.items;
+      if (!items) return [];
+      var list = items.item;
+      if (!list) return [];
+      return Array.isArray(list) ? list : [list];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function checkResultCode(data) {
+    try {
+      var header = data.response.header;
+      if (header && String(header.resultCode) !== "00" && String(header.resultCode) !== "0") {
+        throw new Error(header.resultMessage || "API 오류가 발생했습니다.");
+      }
+    } catch (e) {
+      if (e instanceof Error && e.message !== "Cannot read properties of undefined (reading 'header')") throw e;
+    }
+  }
+
+  function haversineMeters(lat1, lng1, lat2, lng2) {
+    var R = 6371000;
+    var toRad = function (d) { return (d * Math.PI) / 180; };
+    var dLat = toRad(lat2 - lat1);
+    var dLng = toRad(lng2 - lng1);
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  function getServiceKey() {
+    var v = el.serviceKeyInput.value.trim();
+    return v || null;
+  }
+
+  // ---------- 1. 네이버 지도 ----------
+
+  var savedNcpKey = localStorage.getItem("naver_ncp_key_id");
+  if (savedNcpKey) el.ncpKeyInput.value = savedNcpKey;
+
+  window.navermap_authFailure = function () {
+    el.mapLoadNote.textContent = "인증 실패: Client ID 또는 등록된 Web 서비스 URL을 확인해주세요.";
+    setStatus("네이버 지도 인증에 실패했습니다. Client ID와 http(s) 접속 방식을 확인해주세요.", "error");
+  };
+
+  function loadNaverMap(clientId) {
+    if (document.getElementById("naverMapsScript")) {
+      el.mapLoadNote.textContent = "이미 불러온 지도입니다. 키를 바꾸려면 새로고침 해주세요.";
+      return;
+    }
+    el.loadMapBtn.disabled = true;
+    el.mapLoadNote.textContent = "지도를 불러오는 중...";
+    var script = document.createElement("script");
+    script.id = "naverMapsScript";
+    script.src = "https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=" + encodeURIComponent(clientId);
+    script.onload = function () {
+      initMap();
+      el.mapLoadNote.textContent = "지도를 불러왔습니다.";
+      el.loadMapBtn.disabled = false;
+      maybeAutoStart();
+    };
+    script.onerror = function () {
+      el.mapLoadNote.textContent = "지도 스크립트 로드 실패 (네트워크 상태를 확인해주세요).";
+      el.loadMapBtn.disabled = false;
+    };
+    document.body.appendChild(script);
+  }
+
+  function initMap() {
+    map = new naver.maps.Map("map", {
+      center: new naver.maps.LatLng(37.4780, 127.1160),
+      zoom: 12
+    });
+    naver.maps.Event.addListener(map, "click", function (e) {
+      if (!pendingLocationTarget) return;
+      var lat = e.coord.lat(), lng = e.coord.lng();
+      if (pendingLocationTarget === "home") {
+        homeLoc = { lat: lat, lng: lng };
+        saveJson("commute_home", homeLoc);
+        placeFixedMarker("home", homeLoc, "🏠");
+        el.locationNote.textContent = "집 위치가 저장되었습니다.";
+      } else {
+        workLoc = { lat: lat, lng: lng };
+        saveJson("commute_work", workLoc);
+        placeFixedMarker("work", workLoc, "🏢");
+        el.locationNote.textContent = "회사 위치가 저장되었습니다.";
+      }
+      pendingLocationTarget = null;
+    });
+    if (homeLoc) placeFixedMarker("home", homeLoc, "🏠");
+    if (workLoc) placeFixedMarker("work", workLoc, "🏢");
+  }
+
+  function placeFixedMarker(kind, loc, emoji) {
+    var marker = new naver.maps.Marker({
+      position: new naver.maps.LatLng(loc.lat, loc.lng),
+      map: map,
+      icon: {
+        content: '<div style="font-size:22px;line-height:1;">' + emoji + '</div>',
+        anchor: new naver.maps.Point(11, 11)
+      }
+    });
+    if (kind === "home") { if (homeMarker) homeMarker.setMap(null); homeMarker = marker; }
+    else { if (workMarker) workMarker.setMap(null); workMarker = marker; }
+  }
+
+  el.loadMapBtn.addEventListener("click", function () {
+    var v = el.ncpKeyInput.value.trim();
+    if (!v) { el.mapLoadNote.textContent = "먼저 Client ID를 입력해주세요."; return; }
+    localStorage.setItem("naver_ncp_key_id", v);
+    loadNaverMap(v);
+  });
+  if (savedNcpKey) loadNaverMap(savedNcpKey);
+
+  el.setHomeBtn.addEventListener("click", function () {
+    if (!map) { el.locationNote.textContent = "먼저 지도를 불러와주세요."; return; }
+    pendingLocationTarget = "home";
+    el.locationNote.textContent = "지도를 클릭해 집 위치를 지정하세요.";
+  });
+  el.setWorkBtn.addEventListener("click", function () {
+    if (!map) { el.locationNote.textContent = "먼저 지도를 불러와주세요."; return; }
+    pendingLocationTarget = "work";
+    el.locationNote.textContent = "지도를 클릭해 회사 위치를 지정하세요.";
+  });
+
+  // ---------- 2. GBIS 서비스키 ----------
+
+  var savedGbisKey = localStorage.getItem("gbis_service_key");
+  if (savedGbisKey) { el.serviceKeyInput.value = savedGbisKey; el.keySavedNote.textContent = "저장된 키를 불러왔습니다."; }
+
+  el.saveKeyBtn.addEventListener("click", function () {
+    var v = el.serviceKeyInput.value.trim();
+    if (!v) { el.keySavedNote.textContent = "먼저 서비스키를 입력해주세요."; return; }
+    localStorage.setItem("gbis_service_key", v);
+    el.keySavedNote.textContent = "저장되었습니다.";
+  });
+
+  // ---------- 3. 노선 / 정류장 ----------
+
+  function labelDirection(c) {
+    var startHanam = /하남|학암|위례/.test(c.startStationName || "");
+    var endHanam = /하남|학암|위례/.test(c.endStationName || "");
+    var text = (c.startStationName || "?") + " → " + (c.endStationName || "?");
+    if (startHanam) return { key: "toWork", text: "[출근 방향] " + text };
+    if (endHanam) return { key: "toHome", text: "[퇴근 방향] " + text };
+    return { key: "unknown", text: text };
+  }
+
+  function findRouteCandidates(serviceKey) {
+    var url = apiUrl("/busrouteservice/v2/getBusRouteListv2", {
+      serviceKey: serviceKey, format: "json", keyword: ROUTE_KEYWORD
+    });
+    return fetchJson(url).then(function (data) {
+      checkResultCode(data);
+      var items = extractItems(data);
+      var candidates = items.filter(function (item) { return String(item.routeName).trim() === ROUTE_KEYWORD; });
+      if (candidates.length === 0) candidates = items;
+      if (candidates.length === 0) throw new Error("9202번 노선을 찾지 못했습니다. 서비스키를 확인해주세요.");
+      return candidates;
+    });
+  }
+
+  function populateDirectionSelects() {
+    [el.dirToWork, el.dirToHome].forEach(function (sel) { sel.innerHTML = ""; sel.disabled = false; });
+
+    var guessWork = routeCandidates.find(function (c) { return labelDirection(c).key === "toWork"; }) || routeCandidates[0];
+    var guessHome = routeCandidates.find(function (c) { return labelDirection(c).key === "toHome"; }) ||
+      routeCandidates.find(function (c) { return c !== guessWork; }) || routeCandidates[0];
+
+    routeCandidates.forEach(function (c) {
+      var d = labelDirection(c);
+      var opt1 = document.createElement("option");
+      opt1.value = c.routeId; opt1.textContent = d.text;
+      el.dirToWork.appendChild(opt1);
+      var opt2 = document.createElement("option");
+      opt2.value = c.routeId; opt2.textContent = d.text;
+      el.dirToHome.appendChild(opt2);
+    });
+    el.dirToWork.value = guessWork.routeId;
+    el.dirToHome.value = guessHome.routeId;
+
+    onDirectionChange("toWork");
+    onDirectionChange("toHome");
+  }
+
+  function loadStationsForRoute(serviceKey, routeId) {
+    if (stationCache[routeId]) return Promise.resolve(stationCache[routeId]);
+    var url = apiUrl("/busrouteservice/v2/getBusRouteStationListv2", {
+      serviceKey: serviceKey, format: "json", routeId: routeId
+    });
+    return fetchJson(url).then(function (data) {
+      checkResultCode(data);
+      var items = extractItems(data);
+      var bySeq = {};
+      var list = items.map(function (s) {
+        var entry = {
+          stationSeq: s.stationSeq,
+          stationId: s.stationId,
+          stationName: s.stationName,
+          lat: parseFloat(s.y),
+          lng: parseFloat(s.x)
+        };
+        bySeq[s.stationSeq] = entry;
+        return entry;
+      });
+      list.sort(function (a, b) { return Number(a.stationSeq) - Number(b.stationSeq); });
+      stationCache[routeId] = { bySeq: bySeq, list: list };
+      return stationCache[routeId];
+    });
+  }
+
+  function onDirectionChange(which) {
+    var dirSel = which === "toWork" ? el.dirToWork : el.dirToHome;
+    var stopSel = which === "toWork" ? el.stopToWork : el.stopToHome;
+    var routeId = dirSel.value;
+    if (!routeId) return;
+    var serviceKey = getServiceKey();
+    if (!serviceKey) { el.routeFindNote.textContent = "서비스키를 먼저 입력해주세요."; return; }
+
+    stopSel.disabled = true;
+    stopSel.innerHTML = '<option value="">정류장 불러오는 중...</option>';
+    loadStationsForRoute(serviceKey, routeId).then(function (stations) {
+      stopSel.innerHTML = "";
+      stations.list.forEach(function (s) {
+        var opt = document.createElement("option");
+        opt.value = s.stationSeq;
+        opt.textContent = s.stationName + " (정류소 " + s.stationSeq + "번째)";
+        stopSel.appendChild(opt);
+      });
+      stopSel.disabled = false;
+
+      var saved = which === "toWork" ? stopToWorkConfig : stopToHomeConfig;
+      if (saved && saved.routeId === routeId) stopSel.value = saved.stationSeq;
+      persistStopSelection(which);
+    }).catch(function (err) {
+      el.routeFindNote.textContent = "정류장 조회 실패: " + err.message;
+      stopSel.innerHTML = '<option value="">조회 실패</option>';
+    });
+  }
+
+  function persistStopSelection(which) {
+    var dirSel = which === "toWork" ? el.dirToWork : el.dirToHome;
+    var stopSel = which === "toWork" ? el.stopToWork : el.stopToHome;
+    var routeId = dirSel.value;
+    var stationSeq = stopSel.value;
+    var cache = stationCache[routeId];
+    if (!routeId || !stationSeq || !cache) return;
+    var station = cache.bySeq[stationSeq];
+    if (!station) return;
+    var config = { routeId: routeId, stationId: station.stationId, stationSeq: station.stationSeq, stationName: station.stationName };
+    if (which === "toWork") { stopToWorkConfig = config; saveJson("commute_stop_to_work", config); }
+    else { stopToHomeConfig = config; saveJson("commute_stop_to_home", config); }
+  }
+
+  el.findRouteBtn.addEventListener("click", function () {
+    var serviceKey = getServiceKey();
+    if (!serviceKey) { el.routeFindNote.textContent = "서비스키를 먼저 입력해주세요."; return; }
+    el.findRouteBtn.disabled = true;
+    el.routeFindNote.textContent = "노선 탐색 중...";
+    findRouteCandidates(serviceKey).then(function (candidates) {
+      routeCandidates = candidates;
+      populateDirectionSelects();
+      el.routeFindNote.textContent = candidates.length + "개 방향을 찾았습니다. 아래에서 확인해주세요.";
+    }).catch(function (err) {
+      el.routeFindNote.textContent = "오류: " + err.message;
+    }).finally(function () {
+      el.findRouteBtn.disabled = false;
+    });
+  });
+
+  el.dirToWork.addEventListener("change", function () { onDirectionChange("toWork"); });
+  el.dirToHome.addEventListener("change", function () { onDirectionChange("toHome"); });
+  el.stopToWork.addEventListener("change", function () { persistStopSelection("toWork"); });
+  el.stopToHome.addEventListener("change", function () { persistStopSelection("toHome"); });
+
+  // ---------- 5. 개인 설정 ----------
+
+  function applySettingsToForm() {
+    el.bufferMin.value = settings.bufferMin;
+    el.walkSpeed.value = settings.walkSpeedMpm;
+    el.manualWalkMin.value = settings.manualWalkMin;
+    el.refreshSec.value = String(settings.refreshSec);
+    el.autoModeCheckbox.checked = settings.autoMode;
+    el.notifyCheckbox.checked = settings.notify;
+    if (settings.walkMode === "manual") el.walkModeManual.checked = true; else el.walkModeAuto.checked = true;
+  }
+  applySettingsToForm();
+
+  function persistSettings() {
+    saveJson("commute_settings", settings);
+  }
+
+  el.bufferMin.addEventListener("change", function () { settings.bufferMin = Number(el.bufferMin.value) || 0; persistSettings(); });
+  el.walkSpeed.addEventListener("change", function () { settings.walkSpeedMpm = Number(el.walkSpeed.value) || 75; persistSettings(); });
+  el.manualWalkMin.addEventListener("change", function () { settings.manualWalkMin = Number(el.manualWalkMin.value) || 0; persistSettings(); });
+  [el.walkModeAuto, el.walkModeManual].forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      settings.walkMode = el.walkModeManual.checked ? "manual" : "auto";
+      persistSettings();
+    });
+  });
+  el.refreshSec.addEventListener("change", function () {
+    settings.refreshSec = Number(el.refreshSec.value) || 30;
+    persistSettings();
+    restartAutoRefresh();
+  });
+  el.autoModeCheckbox.addEventListener("change", function () {
+    settings.autoMode = el.autoModeCheckbox.checked;
+    persistSettings();
+    runCheck();
+  });
+  el.notifyCheckbox.addEventListener("change", function () {
+    if (el.notifyCheckbox.checked && "Notification" in window) {
+      Notification.requestPermission().then(function (perm) {
+        settings.notify = perm === "granted";
+        el.notifyCheckbox.checked = settings.notify;
+        persistSettings();
+      });
+    } else {
+      settings.notify = false;
+      persistSettings();
+    }
+  });
+
+  // ---------- 모드 계산 ----------
+
+  function computeAutoMode() {
+    var now = new Date();
+    var minutesOfDay = now.getHours() * 60 + now.getMinutes();
+    if (minutesOfDay >= 360 && minutesOfDay < 660) return "출근";
+    if (minutesOfDay >= 960 && minutesOfDay < 1320) return "퇴근";
+    return null;
+  }
+
+  function refreshCurrentMode() {
+    if (settings.autoMode) {
+      var auto = computeAutoMode();
+      currentMode = auto || manualMode;
+    } else {
+      currentMode = manualMode;
+    }
+    el.modeTitle.textContent = "🚌 9202 Commute Assistant · " + currentMode;
+    return currentMode;
+  }
+  refreshCurrentMode();
+
+  el.toggleModeBtn.addEventListener("click", function () {
+    manualMode = currentMode === "출근" ? "퇴근" : "출근";
+    localStorage.setItem("commute_manual_mode", manualMode);
+    settings.autoMode = false;
+    el.autoModeCheckbox.checked = false;
+    persistSettings();
+    refreshCurrentMode();
+    runCheck();
+  });
+
+  // ---------- 6. 대시보드 계산 & 렌더 ----------
+
+  function clearBusMarkers() {
+    busMarkers.forEach(function (m) { m.setMap(null); });
+    busMarkers = [];
+    busInfoWindows.forEach(function (w) { w.close(); });
+    busInfoWindows = [];
+  }
+
+  function renderStationPolyline(stations) {
+    if (routePolyline) routePolyline.setMap(null);
+    var latlngs = stations.list
+      .filter(function (s) { return !isNaN(s.lat) && !isNaN(s.lng); })
+      .map(function (s) { return new naver.maps.LatLng(s.lat, s.lng); });
+    if (latlngs.length > 1) {
+      routePolyline = new naver.maps.Polyline({
+        map: map, path: latlngs, strokeColor: "#1a56db", strokeWeight: 3, strokeOpacity: 0.6
+      });
+    }
+  }
+
+  function renderStopMarker(station) {
+    if (stopMarker) stopMarker.setMap(null);
+    if (!station) return;
+    stopMarker = new naver.maps.Marker({
+      position: new naver.maps.LatLng(station.lat, station.lng),
+      map: map,
+      icon: { content: '<div style="font-size:22px;line-height:1;">🚏</div>', anchor: new naver.maps.Point(11, 11) }
+    });
+  }
+
+  function loadBusPositions(serviceKey, routeId) {
+    var url = apiUrl("/buslocationservice/v2/getBusLocationListv2", { serviceKey: serviceKey, format: "json", routeId: routeId });
+    return fetchJson(url).then(function (data) { checkResultCode(data); return extractItems(data); });
+  }
+
+  function loadArrival(serviceKey, stop) {
+    var url = apiUrl("/busarrivalservice/v2/getBusArrivalItemv2", {
+      serviceKey: serviceKey, format: "json",
+      stationId: stop.stationId, routeId: stop.routeId, staOrder: stop.stationSeq
+    });
+    return fetchJson(url).then(function (data) { checkResultCode(data); var items = extractItems(data); return items[0] || null; });
+  }
+
+  function renderBuses(buses, stations) {
+    clearBusMarkers();
+    el.tableBody.innerHTML = "";
+    if (buses.length === 0) {
+      el.tableBody.innerHTML = '<tr><td colspan="5" class="note">현재 운행 중인 9202번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
+      return;
+    }
+    var bounds = null;
+    buses.forEach(function (bus) {
+      var station = stations.bySeq[bus.stationSeq];
+      var stateLabel = STATE_LABEL[String(bus.stateCd)] || "정보 없음";
+      var crowdLabel = CROWD_LABEL[String(bus.crowded)] || "-";
+      var row = document.createElement("tr");
+      row.innerHTML =
+        "<td>" + escapeHtml(bus.plateNo || "-") + "</td>" +
+        "<td>" + escapeHtml(stateLabel) + "</td>" +
+        "<td>" + escapeHtml(station ? station.stationName : "정류소 " + bus.stationSeq) + "</td>" +
+        "<td>" + escapeHtml(crowdLabel) + "</td>" +
+        "<td>" + escapeHtml(bus.remainSeatCnt != null ? String(bus.remainSeatCnt) : "-") + "</td>";
+      el.tableBody.appendChild(row);
+
+      if (station && !isNaN(station.lat) && !isNaN(station.lng)) {
+        var position = new naver.maps.LatLng(station.lat, station.lng);
+        var marker = new naver.maps.Marker({ position: position, map: map });
+        var infoWindow = new naver.maps.InfoWindow({
+          content: "<div style='padding:8px 10px;font-size:13px;'>" +
+            "<strong>" + escapeHtml(bus.plateNo || "9202번 버스") + "</strong><br/>" +
+            escapeHtml(stateLabel) + " · " + escapeHtml(station.stationName) + "</div>"
+        });
+        naver.maps.Event.addListener(marker, "click", function () { infoWindow.open(map, marker); });
+        busMarkers.push(marker);
+        busInfoWindows.push(infoWindow);
+        bounds = bounds ? bounds.extend(position) : new naver.maps.LatLngBounds(position, position);
+      }
+    });
+    if (bounds) map.fitBounds(bounds);
+  }
+
+  function renderDashboard(arrival, walkMin, stop) {
+    if (!arrival || arrival.predictTime1 == null) {
+      el.banner.hidden = false;
+      el.banner.setAttribute("data-level", "yellow");
+      el.bannerTitle.textContent = "🟡 도착 예정 정보 없음";
+      el.bannerSub.textContent = "현재 이 정류장에 접근 중인 9202번 버스 도착 정보를 가져오지 못했습니다 (운행 시간 외이거나 배차 간격 사이일 수 있습니다).";
+      el.metrics.hidden = true;
+      return;
+    }
+    var etaMin = Number(arrival.predictTime1);
+    var buffer = settings.bufferMin;
+    var remain = etaMin - walkMin - buffer;
+    var level = remain >= 2 ? "green" : remain >= 0 ? "yellow" : "red";
+    var levelMeta = {
+      green: { emoji: "🟢", title: "여유 있습니다. 지금 출발하세요.", key: "green" },
+      yellow: { emoji: "🟡", title: "서둘러야 합니다. 빠르게 이동하면 탑승 가능합니다.", key: "yellow" },
+      red: { emoji: "🔴", title: "다음 버스를 이용하는 것이 좋습니다.", key: "red" }
+    }[level];
+
+    el.banner.hidden = false;
+    el.banner.setAttribute("data-level", levelMeta.key);
+    el.bannerTitle.textContent = levelMeta.emoji + " " + levelMeta.title;
+    el.bannerSub.textContent = stop.stationName + " 기준 · 버스를 놓치기까지 여유 " + remain.toFixed(1) + "분 (참고용 추정치)";
+
+    el.metrics.hidden = false;
+    el.metricEta.textContent = etaMin + "분";
+    el.metricWalk.textContent = walkMin.toFixed(1) + "분";
+    el.metricBuffer.textContent = buffer + "분";
+    el.metricRemain.textContent = remain.toFixed(1) + "분";
+    el.metricStops.textContent = arrival.locationNo1 != null ? arrival.locationNo1 + "정류장 전" : "-";
+
+    maybeNotify(etaMin, arrival, stop);
+  }
+
+  function maybeNotify(etaMin, arrival, stop) {
+    if (!settings.notify || !("Notification" in window) || Notification.permission !== "granted") return;
+    if (etaMin > NOTIFY_LEAD_MIN) { lastNotifiedKey = null; return; }
+    var key = stop.routeId + ":" + (arrival.plateNo1 || "") + ":" + etaMin;
+    if (key === lastNotifiedKey) return;
+    lastNotifiedKey = key;
+    new Notification("🔔 9202 버스", {
+      body: "9202가 " + etaMin + "분 후 " + stop.stationName + "에 도착합니다. 지금 출발하세요."
+    });
+  }
+
+  function runCheck() {
+    if (!map) { setStatus("먼저 1번에서 네이버 지도를 불러와주세요.", "error"); return; }
+    var serviceKey = getServiceKey();
+    if (!serviceKey) { setStatus("먼저 2번에서 GBIS 서비스키를 입력해주세요.", "error"); return; }
+
+    refreshCurrentMode();
+    var stop = currentMode === "출근" ? stopToWorkConfig : stopToHomeConfig;
+    if (!stop) { setStatus("먼저 3번에서 " + currentMode + " 탑승 정류장을 설정해주세요.", "error"); return; }
+
+    el.checkNowBtn.disabled = true;
+    setStatus(currentMode + " 모드 · 위치/도착 정보 조회 중...", "loading");
+
+    loadStationsForRoute(serviceKey, stop.routeId)
+      .then(function (stations) {
+        renderStationPolyline(stations);
+        var stopStation = stations.bySeq[stop.stationSeq];
+        renderStopMarker(stopStation);
+
+        return Promise.all([
+          loadArrival(serviceKey, stop),
+          loadBusPositions(serviceKey, stop.routeId)
+        ]).then(function (results) {
+          var arrival = results[0];
+          var buses = results[1];
+
+          var origin = currentMode === "출근" ? homeLoc : workLoc;
+          var walkMin;
+          if (settings.walkMode === "manual" || !origin || !stopStation) {
+            walkMin = settings.manualWalkMin;
+          } else {
+            var meters = haversineMeters(origin.lat, origin.lng, stopStation.lat, stopStation.lng) * WALK_DETOUR_FACTOR;
+            walkMin = meters / settings.walkSpeedMpm;
+          }
+
+          renderBuses(buses, stations);
+          renderDashboard(arrival, walkMin, stop);
+
+          var now = new Date();
+          setStatus("마지막 업데이트: " + now.toLocaleTimeString("ko-KR") + " · " + currentMode + " 모드", "ok");
+        });
+      })
+      .catch(function (err) {
+        console.error(err);
+        setStatus("오류: " + (err && err.message ? err.message : "정보를 가져오지 못했습니다.") + " (서비스키, 네트워크 상태를 확인해주세요)", "error");
+      })
+      .finally(function () {
+        el.checkNowBtn.disabled = false;
+      });
+  }
+
+  el.checkNowBtn.addEventListener("click", runCheck);
+
+  function restartAutoRefresh() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(runCheck, settings.refreshSec * 1000);
+  }
+
+  function maybeAutoStart() {
+    if (map && getServiceKey() && (stopToWorkConfig || stopToHomeConfig)) {
+      runCheck();
+    }
+    restartAutoRefresh();
+  }
+
+  restartAutoRefresh();
+})();
+</script>
+</body>
+</html>
