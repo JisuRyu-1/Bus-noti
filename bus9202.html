@@ -195,6 +195,46 @@
       </ol>
       <p class="note">위치·도착정보 조회 시 CORS 우회를 위해 공개 프록시(allorigins.win)를 경유합니다. 민감한 용도로 발급받은 키라면 재발급을 권장합니다.</p>
     </details>
+    <div class="field" style="margin-top:14px;">
+      <label for="corsProxyUrl">CORS 프록시 URL <span class="note">선택, 비워두면 기본 공개 프록시 사용</span></label>
+      <input type="text" id="corsProxyUrl" name="corsProxyUrl" autocomplete="off"
+             placeholder="예: https://your-worker.your-name.workers.dev/?url=" />
+    </div>
+    <div class="row">
+      <button type="button" id="saveProxyBtn" class="secondary">프록시 URL 저장</button>
+      <span class="note" id="proxySavedNote" role="status"></span>
+    </div>
+    <details style="margin-top:10px;">
+      <summary>기본 공개 프록시(allorigins.win)가 계속 안 되면? (Cloudflare Worker로 직접 프록시 만들기, 5분)</summary>
+      <ol>
+        <li><a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>에서 무료 계정 생성</li>
+        <li>왼쪽 메뉴 <strong>Workers &amp; Pages &gt; Create &gt; Workers &gt; Create Worker</strong>로 이동, 이름은 아무거나(예: gbis-proxy) 입력 후 배포</li>
+        <li>생성된 Worker의 <strong>Edit code</strong>로 들어가 아래 코드로 전체를 교체하고 <strong>Deploy</strong> 클릭</li>
+      </ol>
+      <pre style="background:#111827;color:#f3f4f6;padding:10px;border-radius:6px;overflow-x:auto;font-size:12px;">export default {
+  async fetch(request) {
+    const target = new URL(request.url).searchParams.get("url");
+    if (!target) return new Response("Missing url param", { status: 400 });
+    const targetUrl = new URL(target);
+    if (targetUrl.hostname !== "apis.data.go.kr") {
+      return new Response("Forbidden host", { status: 403 });
+    }
+    const upstream = await fetch(targetUrl.toString());
+    const body = await upstream.text();
+    return new Response(body, {
+      status: upstream.status,
+      headers: {
+        "Content-Type": upstream.headers.get("Content-Type") || "application/json",
+        "Access-Control-Allow-Origin": "*"
+      }
+    });
+  }
+};</pre>
+      <ol start="4">
+        <li>Worker 상세 페이지에 표시되는 주소(예: <code>https://gbis-proxy.your-name.workers.dev</code>) 뒤에 <code>/?url=</code>를 붙여서 위 입력창에 붙여넣고 "프록시 URL 저장" 클릭</li>
+      </ol>
+      <p class="note">이 Worker는 apis.data.go.kr로만 요청을 전달하도록 제한돼 있어 오픈 프록시로 악용될 위험이 없습니다.</p>
+    </details>
   </section>
 
   <section class="panel" aria-labelledby="route-heading">
@@ -335,6 +375,9 @@
     serviceKeyInput: document.getElementById("serviceKey"),
     saveKeyBtn: document.getElementById("saveKeyBtn"),
     keySavedNote: document.getElementById("keySavedNote"),
+    corsProxyUrlInput: document.getElementById("corsProxyUrl"),
+    saveProxyBtn: document.getElementById("saveProxyBtn"),
+    proxySavedNote: document.getElementById("proxySavedNote"),
     findRouteBtn: document.getElementById("findRouteBtn"),
     routeFindNote: document.getElementById("routeFindNote"),
     dirToWork: document.getElementById("dirToWork"),
@@ -422,12 +465,17 @@
     });
   }
 
+  function getCorsProxy() {
+    var v = el.corsProxyUrlInput.value.trim();
+    return v || CORS_PROXY;
+  }
+
   function apiUrl(path, params) {
     var qs = Object.keys(params)
       .map(function (k) { return k + "=" + encodeURIComponent(params[k]); })
       .join("&");
     var target = GG_BASE + path + "?" + qs;
-    return CORS_PROXY + encodeURIComponent(target);
+    return getCorsProxy() + encodeURIComponent(target);
   }
 
   function fetchJson(url) {
@@ -437,11 +485,9 @@
     });
   }
 
-  function extractItems(data) {
+  function extractItems(data, bodyKey) {
     try {
-      var items = data.response.body.items;
-      if (!items) return [];
-      var list = items.item;
+      var list = data.response.msgBody[bodyKey];
       if (!list) return [];
       return Array.isArray(list) ? list : [list];
     } catch (e) {
@@ -450,13 +496,17 @@
   }
 
   function checkResultCode(data) {
+    if (data && data.OpenAPI_ServiceResponse && data.OpenAPI_ServiceResponse.cmmMsgHeader) {
+      var sysErr = data.OpenAPI_ServiceResponse.cmmMsgHeader;
+      throw new Error(sysErr.returnAuthMsg || sysErr.errMsg || "인증 오류가 발생했습니다.");
+    }
     try {
-      var header = data.response.header;
-      if (header && String(header.resultCode) !== "00" && String(header.resultCode) !== "0") {
+      var header = data.response.msgHeader;
+      if (header && Number(header.resultCode) !== 0) {
         throw new Error(header.resultMessage || "API 오류가 발생했습니다.");
       }
     } catch (e) {
-      if (e instanceof Error && e.message !== "Cannot read properties of undefined (reading 'header')") throw e;
+      if (e instanceof Error && e.message.indexOf("Cannot read propert") === -1) throw e;
     }
   }
 
@@ -578,6 +628,15 @@
     el.keySavedNote.textContent = "저장되었습니다.";
   });
 
+  var savedCorsProxy = localStorage.getItem("gbis_cors_proxy");
+  if (savedCorsProxy) { el.corsProxyUrlInput.value = savedCorsProxy; el.proxySavedNote.textContent = "저장된 프록시 URL을 불러왔습니다."; }
+
+  el.saveProxyBtn.addEventListener("click", function () {
+    var v = el.corsProxyUrlInput.value.trim();
+    if (v) { localStorage.setItem("gbis_cors_proxy", v); el.proxySavedNote.textContent = "저장되었습니다."; }
+    else { localStorage.removeItem("gbis_cors_proxy"); el.proxySavedNote.textContent = "기본 공개 프록시로 되돌렸습니다."; }
+  });
+
   // ---------- 3. 노선 / 정류장 ----------
 
   function labelDirection(c) {
@@ -595,7 +654,7 @@
     });
     return fetchJson(url).then(function (data) {
       checkResultCode(data);
-      var items = extractItems(data);
+      var items = extractItems(data, "busRouteList");
       var candidates = items.filter(function (item) { return String(item.routeName).trim() === ROUTE_KEYWORD; });
       if (candidates.length === 0) candidates = items;
       if (candidates.length === 0) throw new Error("9202번 노선을 찾지 못했습니다. 서비스키를 확인해주세요.");
@@ -633,7 +692,7 @@
     });
     return fetchJson(url).then(function (data) {
       checkResultCode(data);
-      var items = extractItems(data);
+      var items = extractItems(data, "busRouteStationList");
       var bySeq = {};
       var list = items.map(function (s) {
         var entry = {
@@ -830,7 +889,7 @@
 
   function loadBusPositions(serviceKey, routeId) {
     var url = apiUrl("/buslocationservice/v2/getBusLocationListv2", { serviceKey: serviceKey, format: "json", routeId: routeId });
-    return fetchJson(url).then(function (data) { checkResultCode(data); return extractItems(data); });
+    return fetchJson(url).then(function (data) { checkResultCode(data); return extractItems(data, "busLocationList"); });
   }
 
   function loadArrival(serviceKey, stop) {
@@ -838,7 +897,7 @@
       serviceKey: serviceKey, format: "json",
       stationId: stop.stationId, routeId: stop.routeId, staOrder: stop.stationSeq
     });
-    return fetchJson(url).then(function (data) { checkResultCode(data); var items = extractItems(data); return items[0] || null; });
+    return fetchJson(url).then(function (data) { checkResultCode(data); var items = extractItems(data, "busArrivalItem"); return items[0] || null; });
   }
 
   function renderBuses(buses, stations) {
