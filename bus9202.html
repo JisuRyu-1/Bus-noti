@@ -282,10 +282,11 @@
     <h2 id="settings-heading">5. 개인 설정</h2>
     <div class="field-inline">
       <label for="bufferMin">여유 시간(분)</label>
-      <input type="number" id="bufferMin" min="0" max="30" step="1" value="2" />
+      <input type="number" id="bufferMin" min="0" max="30" step="1" value="5" />
+      <span class="note">출근·퇴근 동일 적용 (기본: 이동시간 5분 + 여유시간 5분)</span>
     </div>
     <div class="field-inline">
-      <label class="light"><input type="radio" name="walkMode" value="auto" id="walkModeAuto" checked /> 도보시간 자동 계산(직선거리 기반)</label>
+      <label class="light"><input type="radio" name="walkMode" value="auto" id="walkModeAuto" /> 도보시간 자동 계산(직선거리 기반)</label>
     </div>
     <div class="field-inline">
       <label for="walkSpeed" class="light">도보 속도(m/분)</label>
@@ -293,7 +294,7 @@
       <span class="note">기본 75m/분 ≈ 시속 4.5km, 실제 도로 경로 기준이 아닌 추정치입니다</span>
     </div>
     <div class="field-inline">
-      <label class="light"><input type="radio" name="walkMode" value="manual" id="walkModeManual" /> 도보시간 직접 입력(분)</label>
+      <label class="light"><input type="radio" name="walkMode" value="manual" id="walkModeManual" checked /> 도보시간 직접 입력(분)</label>
       <input type="number" id="manualWalkMin" min="0" max="60" step="1" value="5" />
     </div>
     <div class="field-inline">
@@ -348,13 +349,14 @@
         <tr>
           <th scope="col">차량번호</th>
           <th scope="col">상태</th>
+          <th scope="col">방향</th>
           <th scope="col">기준 정류소</th>
           <th scope="col">혼잡도</th>
           <th scope="col">잔여좌석</th>
         </tr>
       </thead>
       <tbody id="busTableBody">
-        <tr><td colspan="5" class="note">아직 조회하지 않았습니다.</td></tr>
+        <tr><td colspan="6" class="note">아직 조회하지 않았습니다.</td></tr>
       </tbody>
     </table>
     <p class="note" style="margin-top:10px;">
@@ -372,6 +374,7 @@
   var CORS_PROXY = "https://api.allorigins.win/raw?url=";
   var WALK_DETOUR_FACTOR = 1.3; // 직선거리 -> 대략적 도보 경로 보정 계수
   var NOTIFY_LEAD_MIN = 5;
+  var TURNAROUND_KEYWORD = /학동입구/; // 9202 회차지점(학동입구역) 정류소명 판별용
 
   var el = {
     ncpKeyInput: document.getElementById("ncpKeyId"),
@@ -437,15 +440,25 @@
   var refreshTimer = null;
   var lastNotifiedKey = null;
 
+  var SETTINGS_VERSION = 2; // v2: 여유 시간 기본값을 이동시간 5분 + 여유시간 5분(출퇴근 동일)으로 통일
+
   var settings = Object.assign({
-    bufferMin: 2,
-    walkMode: "auto",
+    bufferMin: 5,
+    walkMode: "manual",
     walkSpeedMpm: 75,
     manualWalkMin: 5,
     refreshSec: 30,
     autoMode: true,
     notify: false
   }, loadJson("commute_settings", {}));
+
+  if (!settings.settingsVersion || settings.settingsVersion < SETTINGS_VERSION) {
+    settings.bufferMin = 5;
+    settings.walkMode = "manual";
+    settings.manualWalkMin = 5;
+    settings.settingsVersion = SETTINGS_VERSION;
+    saveJson("commute_settings", settings);
+  }
 
   var STATE_LABEL = { "0": "이동 중 (교차로 통과)", "1": "정류소 도착", "2": "정류소 출발" };
   var CROWD_LABEL = { "1": "여유", "2": "보통", "3": "혼잡", "4": "매우 혼잡" };
@@ -908,22 +921,43 @@
     return fetchJson(url).then(function (data) { checkResultCode(data); var items = extractItems(data, "busArrivalItem"); return items[0] || null; });
   }
 
+  function findTurnaroundSeq(stations) {
+    var found = stations.list.find(function (s) { return TURNAROUND_KEYWORD.test(s.stationName || ""); });
+    return found ? Number(found.stationSeq) : null;
+  }
+
+  // 9202는 하남↔학동입구역 회차 구간을 정류소 순번(stationSeq) 하나로 이어서 관리하므로,
+  // 같은 정류소를 왕복 양방향에서 지나친다. 회차지점 순번을 기준으로 하남→학동입구역행 / 학동입구역→하남행을 구분한다.
+  function classifyDirection(bus, turnaroundSeq) {
+    if (turnaroundSeq == null) {
+      return { color: "#4b5563", arrow: "🚌", badgeStyle: "background:#e5e7eb;color:#374151;", label: "방향 불명" };
+    }
+    var seq = Number(bus.stationSeq);
+    if (seq <= turnaroundSeq) {
+      return { color: "#1a56db", arrow: "➡️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "➡️ 하남→학동입구역" };
+    }
+    return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 학동입구역→하남" };
+  }
+
   function renderBuses(buses, stations) {
     clearBusMarkers();
     el.tableBody.innerHTML = "";
     if (buses.length === 0) {
-      el.tableBody.innerHTML = '<tr><td colspan="5" class="note">현재 운행 중인 9202번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
+      el.tableBody.innerHTML = '<tr><td colspan="6" class="note">현재 운행 중인 9202번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
       return;
     }
+    var turnaroundSeq = findTurnaroundSeq(stations);
     var bounds = null;
     buses.forEach(function (bus) {
       var station = stations.bySeq[bus.stationSeq];
       var stateLabel = STATE_LABEL[String(bus.stateCd)] || "정보 없음";
       var crowdLabel = CROWD_LABEL[String(bus.crowded)] || "-";
+      var dir = classifyDirection(bus, turnaroundSeq);
       var row = document.createElement("tr");
       row.innerHTML =
         "<td>" + escapeHtml(bus.plateNo || "-") + "</td>" +
         "<td>" + escapeHtml(stateLabel) + "</td>" +
+        "<td><span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span></td>" +
         "<td>" + escapeHtml(station ? station.stationName : "정류소 " + bus.stationSeq) + "</td>" +
         "<td>" + escapeHtml(crowdLabel) + "</td>" +
         "<td>" + escapeHtml(bus.remainSeatCnt != null ? String(bus.remainSeatCnt) : "-") + "</td>";
@@ -931,10 +965,20 @@
 
       if (station && !isNaN(station.lat) && !isNaN(station.lng)) {
         var position = new naver.maps.LatLng(station.lat, station.lng);
-        var marker = new naver.maps.Marker({ position: position, map: map });
+        var marker = new naver.maps.Marker({
+          position: position,
+          map: map,
+          icon: {
+            content: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + dir.color +
+              ';color:#fff;border-radius:12px;padding:2px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">' +
+              dir.arrow + ' ' + escapeHtml(bus.plateNo || "9202") + '</div>',
+            anchor: new naver.maps.Point(20, 10)
+          }
+        });
         var infoWindow = new naver.maps.InfoWindow({
           content: "<div style='padding:8px 10px;font-size:13px;'>" +
-            "<strong>" + escapeHtml(bus.plateNo || "9202번 버스") + "</strong><br/>" +
+            "<strong>" + escapeHtml(bus.plateNo || "9202번 버스") + "</strong> " +
+            "<span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span><br/>" +
             escapeHtml(stateLabel) + " · " + escapeHtml(station.stationName) + "</div>"
         });
         naver.maps.Event.addListener(marker, "click", function () { infoWindow.open(map, marker); });

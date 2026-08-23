@@ -15,7 +15,7 @@
 const CONFIG = {
   proxyBase: "https://bus-noti.ryujisu-2017.workers.dev/?url=",
   serviceKey: "여기에_Decoding_서비스키를_붙여넣으세요", // %3D%3D 아닌 == 형태 (bus9202.html과 동일)
-  bufferMin: 2, // 웹앱 5번 설정의 여유 시간(분)과 맞추기
+  bufferMin: 5, // 웹앱 5번 설정의 여유 시간(분)과 맞추기 (기본: 이동시간 5분 + 여유시간 5분, 출퇴근 동일)
   toWork: {
     routeId: "여기에_routeId",
     stationId: "여기에_stationId",
