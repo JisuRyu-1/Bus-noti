@@ -921,9 +921,27 @@
     return fetchJson(url).then(function (data) { checkResultCode(data); var items = extractItems(data, "busArrivalItem"); return items[0] || null; });
   }
 
+  // 정류소명으로 회차지점을 못 찾으면(표기가 다르거나 API상 이름이 다른 경우),
+  // 노선 시작 정류소(하남 방향 첫 정류소)에서 직선거리로 가장 먼 정류소를 회차지점으로 추정한다.
+  // 편도 노선이 하남 -> (회차) -> 하남 순으로 이어지는 이상, 가장 먼 지점이 곧 회차지점(강남 학동입구역 인근)이다.
+  function findTurnaroundSeqByGeometry(list) {
+    var valid = list.filter(function (s) { return !isNaN(s.lat) && !isNaN(s.lng); });
+    if (valid.length < 3) return null;
+    var origin = valid[0];
+    var maxDist = -1, maxSeq = null;
+    valid.forEach(function (s) {
+      var d = haversineMeters(origin.lat, origin.lng, s.lat, s.lng);
+      if (d > maxDist) { maxDist = d; maxSeq = Number(s.stationSeq); }
+    });
+    return maxSeq;
+  }
+
   function findTurnaroundSeq(stations) {
-    var found = stations.list.find(function (s) { return TURNAROUND_KEYWORD.test(s.stationName || ""); });
-    return found ? Number(found.stationSeq) : null;
+    if (stations.turnaroundSeq !== undefined) return stations.turnaroundSeq;
+    var named = stations.list.find(function (s) { return TURNAROUND_KEYWORD.test(s.stationName || ""); });
+    var seq = named ? Number(named.stationSeq) : findTurnaroundSeqByGeometry(stations.list);
+    stations.turnaroundSeq = seq;
+    return seq;
   }
 
   // 9202는 하남↔학동입구역 회차 구간을 정류소 순번(stationSeq) 하나로 이어서 관리하므로,
