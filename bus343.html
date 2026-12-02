@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>9202 Commute Assistant</title>
+<title>343 Commute Assistant</title>
 <style>
   :root {
     color-scheme: light;
@@ -144,8 +144,8 @@
 </head>
 <body>
 <header>
-  <h1>🚌 9202 Commute Assistant</h1>
-  <p class="subtitle">하남(학암동) ↔ 강남(논현동) 직행좌석버스 · 버스 위치만이 아니라 "지금 출발해야 하는지"까지 안내</p>
+  <h1>🚌 343 Commute Assistant</h1>
+  <p class="subtitle">복정역환승센터 ↔ 압구정역 서울 시내버스 · 버스 위치만이 아니라 "지금 출발해야 하는지"까지 안내</p>
 </header>
 
 <main>
@@ -174,13 +174,13 @@
       </ol>
       <p class="note">
         ⚠️ 이 파일을 더블클릭으로 바로 열면 지도가 뜨지 않습니다. 폴더에서 <code>python3 -m http.server 8000</code> 실행 후
-        <code>http://localhost:8000/bus9202.html</code>로 접속해주세요.
+        <code>http://localhost:8000/bus343.html</code>로 접속해주세요.
       </p>
     </details>
   </section>
 
-  <section class="panel" aria-labelledby="gbis-heading">
-    <h2 id="gbis-heading">2. 공공데이터포털(GBIS) 서비스키 입력</h2>
+  <section class="panel" aria-labelledby="seoul-bus-heading">
+    <h2 id="seoul-bus-heading">2. 공공데이터포털(서울시) 서비스키 입력</h2>
     <div class="field">
       <label for="serviceKey">서비스키 (인증키)<span aria-hidden="true">*</span> <span class="note">필수 입력</span></label>
       <input type="text" id="serviceKey" name="serviceKey" autocomplete="off"
@@ -193,14 +193,14 @@
     <details style="margin-top:10px;">
       <summary>서비스키는 어디서 받나요? (최초 1회만 필요)</summary>
       <ol>
-        <li><a href="https://www.data.go.kr/data/15080648/openapi.do" target="_blank" rel="noopener">경기도_버스위치정보 조회</a>, <a href="https://www.data.go.kr/data/15080346/openapi.do" target="_blank" rel="noopener">경기도_버스노선정보 조회</a>, 경기도_버스도착정보 조회 3개 서비스에 모두 "활용신청" (같은 제공기관, 대부분 즉시 승인)</li>
+        <li>공공데이터포털에서 <a href="https://www.data.go.kr/data/15000193/openapi.do">노선정보</a>, <a href="https://www.data.go.kr/data/15000332/openapi.do">버스위치정보</a>, <a href="https://www.data.go.kr/data/15000314/openapi.do">버스도착정보</a>를 활용 신청하세요.</li>
         <li>마이페이지 &gt; 오픈API &gt; 활용신청 현황에서 <strong>일반 인증키(Decoding)</strong> 복사</li>
         <li>위 입력창에 붙여넣고 "브라우저에 저장" 클릭 (이 브라우저에만 저장됨)</li>
       </ol>
-      <p class="note">위치·도착정보 조회 시 CORS 우회를 위해 공개 프록시(allorigins.win)를 경유합니다. 민감한 용도로 발급받은 키라면 재발급을 권장합니다.</p>
+      <p class="note">기본 연결은 이 앱의 서버를 통해 서울시 버스 API를 조회합니다.</p>
     </details>
     <div class="field" style="margin-top:14px;">
-      <label for="corsProxyUrl">CORS 프록시 URL <span class="note">선택, 비워두면 기본 공개 프록시 사용</span></label>
+      <label for="corsProxyUrl">CORS 프록시 URL <span class="note">선택, 비워두면 기본 연결 사용</span></label>
       <input type="text" id="corsProxyUrl" name="corsProxyUrl" autocomplete="off"
              placeholder="예: https://your-worker.your-name.workers.dev/?url=" />
     </div>
@@ -209,10 +209,10 @@
       <span class="note" id="proxySavedNote" role="status"></span>
     </div>
     <details style="margin-top:10px;">
-      <summary>기본 공개 프록시(allorigins.win)가 계속 안 되면? (Cloudflare Worker로 직접 프록시 만들기, 5분)</summary>
+      <summary>Cloudflare Worker를 별도 프록시로 사용하는 방법</summary>
       <ol>
         <li><a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>에서 무료 계정 생성</li>
-        <li>왼쪽 메뉴 <strong>Workers &amp; Pages &gt; Create &gt; Workers &gt; Create Worker</strong>로 이동, 이름은 아무거나(예: gbis-proxy) 입력 후 배포</li>
+        <li>왼쪽 메뉴 <strong>Workers &amp; Pages &gt; Create &gt; Workers &gt; Create Worker</strong>로 이동, 이름은 아무거나(예: seoul-bus-proxy) 입력 후 배포</li>
         <li>생성된 Worker의 <strong>Edit code</strong>로 들어가 아래 코드로 전체를 교체하고 <strong>Deploy</strong> 클릭</li>
       </ol>
       <pre style="background:#111827;color:#f3f4f6;padding:10px;border-radius:6px;overflow-x:auto;font-size:12px;">export default {
@@ -220,7 +220,7 @@
     const target = new URL(request.url).searchParams.get("url");
     if (!target) return new Response("Missing url param", { status: 400 });
     const targetUrl = new URL(target);
-    if (targetUrl.hostname !== "apis.data.go.kr") {
+    if (targetUrl.hostname !== "ws.bus.go.kr") {
       return new Response("Forbidden host", { status: 403 });
     }
     const upstream = await fetch(targetUrl.toString());
@@ -235,37 +235,20 @@
   }
 };</pre>
       <ol start="4">
-        <li>Worker 상세 페이지에 표시되는 주소(예: <code>https://gbis-proxy.your-name.workers.dev</code>) 뒤에 <code>/?url=</code>를 붙여서 위 입력창에 붙여넣고 "프록시 URL 저장" 클릭</li>
+        <li>Worker 상세 페이지에 표시되는 주소(예: <code>https://seoul-bus-proxy.your-name.workers.dev</code>) 뒤에 <code>/?url=</code>를 붙여서 위 입력창에 붙여넣고 "프록시 URL 저장" 클릭</li>
       </ol>
-      <p class="note">이 Worker는 apis.data.go.kr로만 요청을 전달하도록 제한돼 있어 오픈 프록시로 악용될 위험이 없습니다.</p>
+      <p class="note">이 Worker는 ws.bus.go.kr로만 요청을 전달하도록 제한돼 있어 오픈 프록시로 악용될 위험이 없습니다.</p>
     </details>
   </section>
 
   <section class="panel" aria-labelledby="route-heading">
     <h2 id="route-heading">3. 노선 &amp; 탑승 정류장 설정</h2>
     <div class="row" style="margin-bottom:10px;">
-      <button type="button" id="findRouteBtn">노선 자동 탐색</button>
+      <button type="button" id="findRouteBtn">탑승 정류장 확인</button>
       <span class="note" id="routeFindNote" role="status"></span>
     </div>
 
-    <div class="field">
-      <label for="dirToWork">출근(집→강남) 방향 노선</label>
-      <select id="dirToWork" disabled><option value="">먼저 "노선 자동 탐색"을 실행하세요</option></select>
-    </div>
-    <div class="field">
-      <label for="stopToWork">출근 탑승 정류장 (집 근처)</label>
-      <select id="stopToWork" disabled><option value="">노선을 먼저 선택하세요</option></select>
-    </div>
-
-    <div class="field">
-      <label for="dirToHome">퇴근(강남→집) 방향 노선</label>
-      <select id="dirToHome" disabled><option value="">먼저 "노선 자동 탐색"을 실행하세요</option></select>
-    </div>
-    <div class="field">
-      <label for="stopToHome">퇴근 탑승 정류장 (회사 근처)</label>
-      <select id="stopToHome" disabled><option value="">노선을 먼저 선택하세요</option></select>
-    </div>
-    <p class="note">자동 탐색은 정류소명에 "하남/학암/위례" 포함 여부로 방향을 추정합니다. 목록의 시작→종점 표기를 보고 실제 방향과 다르면 직접 다른 노선을 선택해주세요.</p>
+    <p class="note">출근 · 중앙푸르지오(24411), 삼성역 방향<br>퇴근 · 삼성역(23244), 복정역 방향</p>
   </section>
 
   <section class="panel" aria-labelledby="location-heading">
@@ -319,7 +302,7 @@
 
   <section class="panel" id="dashboard" aria-labelledby="dashboard-heading">
     <div class="mode-row">
-      <span class="mode-title" id="modeTitle">🚌 9202 Commute Assistant</span>
+      <span class="mode-title" id="modeTitle">🚌 343 Commute Assistant</span>
       <div class="row">
         <button type="button" id="toggleModeBtn" class="secondary">출근/퇴근 전환</button>
         <button type="button" id="checkNowBtn">지금 확인하기</button>
@@ -341,10 +324,10 @@
       <div class="metric"><div class="value" id="metricStops">-</div><div class="label">남은 정류장</div></div>
     </div>
 
-    <div id="map" role="img" aria-label="9202번 버스 노선 지도"></div>
+    <div id="map" role="img" aria-label="343번 버스 노선 지도"></div>
 
     <table id="busTable">
-      <caption id="table-heading">현재 운행 중인 9202번 버스</caption>
+      <caption id="table-heading">현재 운행 중인 343번 버스</caption>
       <thead>
         <tr>
           <th scope="col">차량번호</th>
@@ -352,11 +335,12 @@
           <th scope="col">방향</th>
           <th scope="col">기준 정류소</th>
           <th scope="col">혼잡도</th>
-          <th scope="col">잔여좌석</th>
+
+
         </tr>
       </thead>
       <tbody id="busTableBody">
-        <tr><td colspan="6" class="note">아직 조회하지 않았습니다.</td></tr>
+        <tr><td colspan="5" class="note">아직 조회하지 않았습니다.</td></tr>
       </tbody>
     </table>
     <p class="note" style="margin-top:10px;">
@@ -369,12 +353,11 @@
 (function () {
   "use strict";
 
-  var ROUTE_KEYWORD = "9202";
-  var GG_BASE = "https://apis.data.go.kr/6410000";
-  var CORS_PROXY = "https://api.allorigins.win/raw?url=";
+  var ROUTE_ID = "107000002";
+  var SEOUL_BASE = "http://ws.bus.go.kr/api/rest";
+  var BOARDING_ARS = { "출근": "24411", "퇴근": "23244" };
   var WALK_DETOUR_FACTOR = 1.3; // 직선거리 -> 대략적 도보 경로 보정 계수
   var NOTIFY_LEAD_MIN = 5;
-  var TURNAROUND_KEYWORD = /학동입구/; // 9202 회차지점(학동입구역) 정류소명 판별용
 
   var el = {
     ncpKeyInput: document.getElementById("ncpKeyId"),
@@ -391,10 +374,6 @@
     setupToggleBtn: document.getElementById("setupToggleBtn"),
     findRouteBtn: document.getElementById("findRouteBtn"),
     routeFindNote: document.getElementById("routeFindNote"),
-    dirToWork: document.getElementById("dirToWork"),
-    stopToWork: document.getElementById("stopToWork"),
-    dirToHome: document.getElementById("dirToHome"),
-    stopToHome: document.getElementById("stopToHome"),
     setHomeBtn: document.getElementById("setHomeBtn"),
     setWorkBtn: document.getElementById("setWorkBtn"),
     locationNote: document.getElementById("locationNote"),
@@ -429,10 +408,7 @@
   var routePolyline = null;
   var pendingLocationTarget = null; // 'home' | 'work' | null
 
-  var routeCandidates = [];       // getBusRouteListv2 결과 (routeName === 9202)
-  var stationCache = {};          // routeId -> { bySeq:{}, list:[] }
-  var stopToWorkConfig = loadJson("commute_stop_to_work", null);
-  var stopToHomeConfig = loadJson("commute_stop_to_home", null);
+  var stationCache = Object.create(null);
   var homeLoc = loadJson("commute_home", null);
   var workLoc = loadJson("commute_work", null);
   var manualMode = localStorage.getItem("commute_manual_mode") || "출근";
@@ -460,8 +436,9 @@
     saveJson("commute_settings", settings);
   }
 
-  var STATE_LABEL = { "0": "이동 중 (교차로 통과)", "1": "정류소 도착", "2": "정류소 출발" };
-  var CROWD_LABEL = { "1": "여유", "2": "보통", "3": "혼잡", "4": "매우 혼잡" };
+  var CROWD_LABEL = { "3": "여유", "4": "보통", "5": "혼잡", "6": "매우 혼잡" };
+  var STATE_LABEL = { "0": "이동 중", "1": "정류소 도착" };
+
 
   // ---------- 공통 유틸 ----------
 
@@ -488,47 +465,38 @@
 
   function getCorsProxy() {
     var v = el.corsProxyUrlInput.value.trim();
-    return v || CORS_PROXY;
+    return v || "/seoul-api";
   }
 
   function apiUrl(path, params) {
+    var proxy = getCorsProxy();
+    var hosted = proxy === "/seoul-api" && location.protocol === "https:";
     var qs = Object.keys(params)
+      .filter(function (k) { return !hosted || k !== "serviceKey"; })
       .map(function (k) { return k + "=" + encodeURIComponent(params[k]); })
       .join("&");
-    var target = GG_BASE + path + "?" + qs;
-    return getCorsProxy() + encodeURIComponent(target);
+    var target = SEOUL_BASE + path + "?resultType=json&" + qs;
+    return proxy === "/seoul-api" ? proxy + path + "?resultType=json&" + qs : proxy + encodeURIComponent(target);
   }
 
   function fetchJson(url) {
-    return fetch(url).then(function (res) {
+    var options = url.indexOf("/seoul-api/") === 0 && location.protocol === "https:"
+      ? { headers: { "X-Seoul-Service-Key": getServiceKey() } } : undefined;
+    return fetch(url, options).then(function (res) {
+      if (res.status === 401) throw new Error("서울시 버스 API 인증 실패 (HTTP 401). 인증키와 활용신청 승인을 확인해주세요.");
+      if (res.status === 502) throw new Error("서울시 버스 API 연결 실패 (HTTP 502)");
       if (!res.ok) throw new Error("네트워크 오류 (HTTP " + res.status + ")");
       return res.json();
     });
   }
 
-  function extractItems(data, bodyKey) {
-    try {
-      var list = data.response.msgBody[bodyKey];
-      if (!list) return [];
-      return Array.isArray(list) ? list : [list];
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function checkResultCode(data) {
-    if (data && data.OpenAPI_ServiceResponse && data.OpenAPI_ServiceResponse.cmmMsgHeader) {
-      var sysErr = data.OpenAPI_ServiceResponse.cmmMsgHeader;
-      throw new Error(sysErr.returnAuthMsg || sysErr.errMsg || "인증 오류가 발생했습니다.");
-    }
-    try {
-      var header = data.response.msgHeader;
-      if (header && Number(header.resultCode) !== 0) {
-        throw new Error(header.resultMessage || "API 오류가 발생했습니다.");
-      }
-    } catch (e) {
-      if (e instanceof Error && e.message.indexOf("Cannot read propert") === -1) throw e;
-    }
+  function extractItems(data) {
+    var header = data.msgHeader;
+    if (!header) throw new Error("서울시 버스 API 응답을 읽을 수 없습니다.");
+    if (String(header.headerCd) === "4") return [];
+    if (String(header.headerCd) !== "0") throw new Error(header.headerMsg || "서울시 버스 API 오류");
+    var list = data.msgBody && data.msgBody.itemList;
+    return list ? (Array.isArray(list) ? list : [list]) : [];
   }
 
   function haversineMeters(lat1, lng1, lat2, lng2) {
@@ -544,6 +512,9 @@
 
   function getServiceKey() {
     var v = el.serviceKeyInput.value.trim();
+    if (/%[0-9a-f]{2}/i.test(v)) {
+      try { v = decodeURIComponent(v); } catch (err) { return v; }
+    }
     return v || null;
   }
 
@@ -637,164 +608,79 @@
     el.locationNote.textContent = "지도를 클릭해 회사 위치를 지정하세요.";
   });
 
-  // ---------- 2. GBIS 서비스키 ----------
+  // ---------- 2. 서울시 버스 API 서비스키 ----------
 
-  var savedGbisKey = localStorage.getItem("gbis_service_key");
-  if (savedGbisKey) { el.serviceKeyInput.value = savedGbisKey; el.keySavedNote.textContent = "저장된 키를 불러왔습니다."; }
+  var savedSeoulKey = localStorage.getItem("seoul_bus_service_key");
+  if (savedSeoulKey) { el.serviceKeyInput.value = savedSeoulKey; el.keySavedNote.textContent = "저장된 키를 불러왔습니다."; }
 
   el.saveKeyBtn.addEventListener("click", function () {
     var v = el.serviceKeyInput.value.trim();
     if (!v) { el.keySavedNote.textContent = "먼저 서비스키를 입력해주세요."; return; }
-    localStorage.setItem("gbis_service_key", v);
+    localStorage.setItem("seoul_bus_service_key", v);
     el.keySavedNote.textContent = "저장되었습니다.";
   });
 
-  var savedCorsProxy = localStorage.getItem("gbis_cors_proxy");
+  var savedCorsProxy = localStorage.getItem("seoul_bus_cors_proxy");
   if (savedCorsProxy) { el.corsProxyUrlInput.value = savedCorsProxy; el.proxySavedNote.textContent = "저장된 프록시 URL을 불러왔습니다."; }
 
   el.saveProxyBtn.addEventListener("click", function () {
     var v = el.corsProxyUrlInput.value.trim();
-    if (v) { localStorage.setItem("gbis_cors_proxy", v); el.proxySavedNote.textContent = "저장되었습니다."; }
-    else { localStorage.removeItem("gbis_cors_proxy"); el.proxySavedNote.textContent = "기본 공개 프록시로 되돌렸습니다."; }
+    if (v) { localStorage.setItem("seoul_bus_cors_proxy", v); el.proxySavedNote.textContent = "저장되었습니다."; }
+    else { localStorage.removeItem("seoul_bus_cors_proxy"); el.proxySavedNote.textContent = "기본 연결로 되돌렸습니다."; }
   });
 
   // ---------- 3. 노선 / 정류장 ----------
 
-  function labelDirection(c) {
-    var startHanam = /하남|학암|위례/.test(c.startStationName || "");
-    var endHanam = /하남|학암|위례/.test(c.endStationName || "");
-    var text = (c.startStationName || "?") + " → " + (c.endStationName || "?");
-    if (startHanam) return { key: "toWork", text: "[출근 방향] " + text };
-    if (endHanam) return { key: "toHome", text: "[퇴근 방향] " + text };
-    return { key: "unknown", text: text };
-  }
-
-  function findRouteCandidates(serviceKey) {
-    var url = apiUrl("/busrouteservice/v2/getBusRouteListv2", {
-      serviceKey: serviceKey, format: "json", keyword: ROUTE_KEYWORD
-    });
-    return fetchJson(url).then(function (data) {
-      checkResultCode(data);
-      var items = extractItems(data, "busRouteList");
-      var candidates = items.filter(function (item) { return String(item.routeName).trim() === ROUTE_KEYWORD; });
-      if (candidates.length === 0) candidates = items;
-      if (candidates.length === 0) throw new Error("9202번 노선을 찾지 못했습니다. 서비스키를 확인해주세요.");
-      return candidates;
-    });
-  }
-
-  function populateDirectionSelects() {
-    [el.dirToWork, el.dirToHome].forEach(function (sel) { sel.innerHTML = ""; sel.disabled = false; });
-
-    var guessWork = routeCandidates.find(function (c) { return labelDirection(c).key === "toWork"; }) || routeCandidates[0];
-    var guessHome = routeCandidates.find(function (c) { return labelDirection(c).key === "toHome"; }) ||
-      routeCandidates.find(function (c) { return c !== guessWork; }) || routeCandidates[0];
-
-    routeCandidates.forEach(function (c) {
-      var d = labelDirection(c);
-      var opt1 = document.createElement("option");
-      opt1.value = c.routeId; opt1.textContent = d.text;
-      el.dirToWork.appendChild(opt1);
-      var opt2 = document.createElement("option");
-      opt2.value = c.routeId; opt2.textContent = d.text;
-      el.dirToHome.appendChild(opt2);
-    });
-    el.dirToWork.value = guessWork.routeId;
-    el.dirToHome.value = guessHome.routeId;
-
-    onDirectionChange("toWork");
-    onDirectionChange("toHome");
-  }
-
-  function loadStationsForRoute(serviceKey, routeId) {
-    if (stationCache[routeId]) return Promise.resolve(stationCache[routeId]);
-    var url = apiUrl("/busrouteservice/v2/getBusRouteStationListv2", {
-      serviceKey: serviceKey, format: "json", routeId: routeId
-    });
-    return fetchJson(url).then(function (data) {
-      checkResultCode(data);
-      var items = extractItems(data, "busRouteStationList");
-      var bySeq = {};
-      var list = items.map(function (s) {
-        var entry = {
-          stationSeq: s.stationSeq,
-          stationId: s.stationId,
-          stationName: s.stationName,
-          lat: parseFloat(s.y),
-          lng: parseFloat(s.x)
-        };
-        bySeq[s.stationSeq] = entry;
-        return entry;
+  function loadStationsForRoute(serviceKey) {
+    var cacheKey = JSON.stringify([serviceKey, getCorsProxy()]);
+    if (!stationCache[cacheKey]) {
+      var url = apiUrl("/busRouteInfo/getStaionByRoute", { serviceKey: serviceKey, busRouteId: ROUTE_ID });
+      stationCache[cacheKey] = fetchJson(url).then(function (data) {
+        var bySeq = {};
+        var list = extractItems(data).map(function (s) {
+          var entry = {
+            arsId: String(s.arsId || s.stationNo).trim(),
+            stationSeq: s.seq,
+            stationId: s.station,
+            stationName: s.stationNm,
+            lat: parseFloat(s.gpsY),
+            lng: parseFloat(s.gpsX),
+            turnaround: s.transYn === "Y"
+          };
+          bySeq[s.seq] = entry;
+          return entry;
+        });
+        list.sort(function (a, b) { return Number(a.stationSeq) - Number(b.stationSeq); });
+        var boarding = {};
+        Object.keys(BOARDING_ARS).forEach(function (mode) {
+          var arsId = BOARDING_ARS[mode];
+          boarding[mode] = list.find(function (station) { return station.arsId === arsId; });
+          if (!boarding[mode]) throw new Error("343번 노선에서 정류장 " + arsId + "을 찾지 못했습니다.");
+        });
+        var turnaround = list.find(function (station) { return station.turnaround; });
+        return { bySeq: bySeq, list: list, boarding: boarding, turnaroundSeq: turnaround ? Number(turnaround.stationSeq) : null };
+      }).catch(function (err) {
+        delete stationCache[cacheKey];
+        throw err;
       });
-      list.sort(function (a, b) { return Number(a.stationSeq) - Number(b.stationSeq); });
-      stationCache[routeId] = { bySeq: bySeq, list: list };
-      return stationCache[routeId];
-    });
-  }
-
-  function onDirectionChange(which) {
-    var dirSel = which === "toWork" ? el.dirToWork : el.dirToHome;
-    var stopSel = which === "toWork" ? el.stopToWork : el.stopToHome;
-    var routeId = dirSel.value;
-    if (!routeId) return;
-    var serviceKey = getServiceKey();
-    if (!serviceKey) { el.routeFindNote.textContent = "서비스키를 먼저 입력해주세요."; return; }
-
-    stopSel.disabled = true;
-    stopSel.innerHTML = '<option value="">정류장 불러오는 중...</option>';
-    loadStationsForRoute(serviceKey, routeId).then(function (stations) {
-      stopSel.innerHTML = "";
-      stations.list.forEach(function (s) {
-        var opt = document.createElement("option");
-        opt.value = s.stationSeq;
-        opt.textContent = s.stationName + " (정류소 " + s.stationSeq + "번째)";
-        stopSel.appendChild(opt);
-      });
-      stopSel.disabled = false;
-
-      var saved = which === "toWork" ? stopToWorkConfig : stopToHomeConfig;
-      if (saved && saved.routeId === routeId) stopSel.value = saved.stationSeq;
-      persistStopSelection(which);
-    }).catch(function (err) {
-      el.routeFindNote.textContent = "정류장 조회 실패: " + err.message;
-      stopSel.innerHTML = '<option value="">조회 실패</option>';
-    });
-  }
-
-  function persistStopSelection(which) {
-    var dirSel = which === "toWork" ? el.dirToWork : el.dirToHome;
-    var stopSel = which === "toWork" ? el.stopToWork : el.stopToHome;
-    var routeId = dirSel.value;
-    var stationSeq = stopSel.value;
-    var cache = stationCache[routeId];
-    if (!routeId || !stationSeq || !cache) return;
-    var station = cache.bySeq[stationSeq];
-    if (!station) return;
-    var config = { routeId: routeId, stationId: station.stationId, stationSeq: station.stationSeq, stationName: station.stationName };
-    if (which === "toWork") { stopToWorkConfig = config; saveJson("commute_stop_to_work", config); }
-    else { stopToHomeConfig = config; saveJson("commute_stop_to_home", config); }
+    }
+    return stationCache[cacheKey];
   }
 
   el.findRouteBtn.addEventListener("click", function () {
     var serviceKey = getServiceKey();
     if (!serviceKey) { el.routeFindNote.textContent = "서비스키를 먼저 입력해주세요."; return; }
     el.findRouteBtn.disabled = true;
-    el.routeFindNote.textContent = "노선 탐색 중...";
-    findRouteCandidates(serviceKey).then(function (candidates) {
-      routeCandidates = candidates;
-      populateDirectionSelects();
-      el.routeFindNote.textContent = candidates.length + "개 방향을 찾았습니다. 아래에서 확인해주세요.";
+    el.routeFindNote.textContent = "정류장 조회 중...";
+    loadStationsForRoute(serviceKey).then(function (stations) {
+      el.routeFindNote.textContent = "확인 완료 · 출근 " + stations.boarding["출근"].stationName +
+        " · 퇴근 " + stations.boarding["퇴근"].stationName;
     }).catch(function (err) {
-      el.routeFindNote.textContent = "오류: " + err.message;
+      el.routeFindNote.textContent = "조회 실패: " + err.message;
     }).finally(function () {
       el.findRouteBtn.disabled = false;
     });
   });
-
-  el.dirToWork.addEventListener("change", function () { onDirectionChange("toWork"); });
-  el.dirToHome.addEventListener("change", function () { onDirectionChange("toHome"); });
-  el.stopToWork.addEventListener("change", function () { persistStopSelection("toWork"); });
-  el.stopToHome.addEventListener("change", function () { persistStopSelection("toHome"); });
 
   // ---------- 5. 개인 설정 ----------
 
@@ -862,7 +748,7 @@
     } else {
       currentMode = manualMode;
     }
-    el.modeTitle.textContent = "🚌 9202 Commute Assistant · " + currentMode;
+    el.modeTitle.textContent = "🚌 343 Commute Assistant · " + currentMode;
     return currentMode;
   }
   refreshCurrentMode();
@@ -908,96 +794,82 @@
     });
   }
 
-  function loadBusPositions(serviceKey, routeId) {
-    var url = apiUrl("/buslocationservice/v2/getBusLocationListv2", { serviceKey: serviceKey, format: "json", routeId: routeId });
-    return fetchJson(url).then(function (data) { checkResultCode(data); return extractItems(data, "busLocationList"); });
+  function loadBusPositions(serviceKey) {
+    var url = apiUrl("/buspos/getBusPosByRtid", { serviceKey: serviceKey, busRouteId: ROUTE_ID });
+    return fetchJson(url).then(function (data) { return extractItems(data); });
   }
 
   function loadArrival(serviceKey, stop) {
-    var url = apiUrl("/busarrivalservice/v2/getBusArrivalItemv2", {
-      serviceKey: serviceKey, format: "json",
-      stationId: stop.stationId, routeId: stop.routeId, staOrder: stop.stationSeq
+    var url = apiUrl("/arrive/getArrInfoByRoute", {
+      serviceKey: serviceKey, stId: stop.stationId, busRouteId: ROUTE_ID, ord: stop.stationSeq
     });
-    return fetchJson(url).then(function (data) { checkResultCode(data); var items = extractItems(data, "busArrivalItem"); return items[0] || null; });
-  }
-
-  // 정류소명으로 회차지점을 못 찾으면(표기가 다르거나 API상 이름이 다른 경우),
-  // 노선 시작 정류소(하남 방향 첫 정류소)에서 직선거리로 가장 먼 정류소를 회차지점으로 추정한다.
-  // 편도 노선이 하남 -> (회차) -> 하남 순으로 이어지는 이상, 가장 먼 지점이 곧 회차지점(강남 학동입구역 인근)이다.
-  function findTurnaroundSeqByGeometry(list) {
-    var valid = list.filter(function (s) { return !isNaN(s.lat) && !isNaN(s.lng); });
-    if (valid.length < 3) return null;
-    var origin = valid[0];
-    var maxDist = -1, maxSeq = null;
-    valid.forEach(function (s) {
-      var d = haversineMeters(origin.lat, origin.lng, s.lat, s.lng);
-      if (d > maxDist) { maxDist = d; maxSeq = Number(s.stationSeq); }
+    return fetchJson(url).then(function (data) {
+      var item = extractItems(data)[0];
+      if (!item) return null;
+      var message = String(item.arrmsg1 || "");
+      var minutes = message.match(/(\d+)분/);
+      var seconds = message.match(/(\d+)초/);
+      var eta = minutes ? Number(minutes[1]) : seconds ? 1 : /곧 도착|도착임박/.test(message) ? 0 : null;
+      var remaining = message.match(/(\d+)번째/);
+      return { predictTime1: eta, locationNo1: remaining ? Number(remaining[1]) : null };
     });
-    return maxSeq;
   }
 
-  function findTurnaroundSeq(stations) {
-    if (stations.turnaroundSeq !== undefined) return stations.turnaroundSeq;
-    var named = stations.list.find(function (s) { return TURNAROUND_KEYWORD.test(s.stationName || ""); });
-    var seq = named ? Number(named.stationSeq) : findTurnaroundSeqByGeometry(stations.list);
-    stations.turnaroundSeq = seq;
-    return seq;
-  }
-
-  // 9202는 하남↔학동입구역 회차 구간을 정류소 순번(stationSeq) 하나로 이어서 관리하므로,
-  // 같은 정류소를 왕복 양방향에서 지나친다. 회차지점 순번을 기준으로 하남→학동입구역행 / 학동입구역→하남행을 구분한다.
   function classifyDirection(bus, turnaroundSeq) {
-    if (turnaroundSeq == null) {
+    if (turnaroundSeq == null || !bus.sectOrd) {
       return { color: "#4b5563", arrow: "🚌", badgeStyle: "background:#e5e7eb;color:#374151;", label: "방향 불명" };
     }
-    var seq = Number(bus.stationSeq);
+    var seq = Number(bus.sectOrd);
     if (seq <= turnaroundSeq) {
-      return { color: "#1a56db", arrow: "➡️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "➡️ 하남→학동입구역" };
+      return { color: "#1a56db", arrow: "➡️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "➡️ 압구정역 방향" };
     }
-    return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 학동입구역→하남" };
+    return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 복정역 방향" };
   }
 
   function renderBuses(buses, stations) {
     clearBusMarkers();
     el.tableBody.innerHTML = "";
     if (buses.length === 0) {
-      el.tableBody.innerHTML = '<tr><td colspan="6" class="note">현재 운행 중인 9202번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
+      el.tableBody.innerHTML = '<tr><td colspan="5" class="note">현재 운행 중인 343번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
       return;
     }
-    var turnaroundSeq = findTurnaroundSeq(stations);
+    var turnaroundSeq = stations.turnaroundSeq;
     var bounds = null;
     buses.forEach(function (bus) {
-      var station = stations.bySeq[bus.stationSeq];
-      var stateLabel = STATE_LABEL[String(bus.stateCd)] || "정보 없음";
-      var crowdLabel = CROWD_LABEL[String(bus.crowded)] || "-";
+      var station = stations.bySeq[bus.sectOrd];
+      var stateLabel = STATE_LABEL[String(bus.stopFlag)] || "정보 없음";
+
       var dir = classifyDirection(bus, turnaroundSeq);
       var row = document.createElement("tr");
       row.innerHTML =
-        "<td>" + escapeHtml(bus.plateNo || "-") + "</td>" +
+        "<td>" + escapeHtml(bus.plainNo || "-") + "</td>" +
         "<td>" + escapeHtml(stateLabel) + "</td>" +
         "<td><span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span></td>" +
-        "<td>" + escapeHtml(station ? station.stationName : "정류소 " + bus.stationSeq) + "</td>" +
-        "<td>" + escapeHtml(crowdLabel) + "</td>" +
-        "<td>" + escapeHtml(bus.remainSeatCnt != null ? String(bus.remainSeatCnt) : "-") + "</td>";
+        "<td>" + escapeHtml(station ? station.stationName : "정류소 " + bus.sectOrd) + "</td>" +
+        "<td>" + escapeHtml(CROWD_LABEL[bus.congetion || bus.congestion] || "-") + "</td>";
       el.tableBody.appendChild(row);
 
-      if (station && !isNaN(station.lat) && !isNaN(station.lng)) {
-        var position = new naver.maps.LatLng(station.lat, station.lng);
+      var lat = parseFloat(bus.gpsY), lng = parseFloat(bus.gpsX);
+      if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && station) {
+        lat = station.lat; lng = station.lng;
+      }
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        var position = new naver.maps.LatLng(lat, lng);
         var marker = new naver.maps.Marker({
           position: position,
           map: map,
           icon: {
             content: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + dir.color +
               ';color:#fff;border-radius:12px;padding:2px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">' +
-              dir.arrow + ' ' + escapeHtml(bus.plateNo || "9202") + '</div>',
+              dir.arrow + ' ' + escapeHtml(bus.plainNo || "343") + '</div>',
             anchor: new naver.maps.Point(20, 10)
           }
         });
         var infoWindow = new naver.maps.InfoWindow({
           content: "<div style='padding:8px 10px;font-size:13px;'>" +
-            "<strong>" + escapeHtml(bus.plateNo || "9202번 버스") + "</strong> " +
+            "<strong>" + escapeHtml(bus.plainNo || "343번 버스") + "</strong> " +
             "<span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span><br/>" +
-            escapeHtml(stateLabel) + " · " + escapeHtml(station.stationName) + "</div>"
+            escapeHtml(stateLabel) + " · " + escapeHtml(station ? station.stationName : "정류소 정보 없음") + "</div>"
         });
         naver.maps.Event.addListener(marker, "click", function () { infoWindow.open(map, marker); });
         busMarkers.push(marker);
@@ -1013,7 +885,7 @@
       el.banner.hidden = false;
       el.banner.setAttribute("data-level", "yellow");
       el.bannerTitle.textContent = "🟡 도착 예정 정보 없음";
-      el.bannerSub.textContent = "현재 이 정류장에 접근 중인 9202번 버스 도착 정보를 가져오지 못했습니다 (운행 시간 외이거나 배차 간격 사이일 수 있습니다).";
+      el.bannerSub.textContent = "현재 이 정류장에 접근 중인 343번 버스 도착 정보를 가져오지 못했습니다 (운행 시간 외이거나 배차 간격 사이일 수 있습니다).";
       el.metrics.hidden = true;
       return;
     }
@@ -1048,37 +920,39 @@
     var key = stop.routeId + ":" + (arrival.plateNo1 || "") + ":" + etaMin;
     if (key === lastNotifiedKey) return;
     lastNotifiedKey = key;
-    new Notification("🔔 9202 버스", {
-      body: "9202가 " + etaMin + "분 후 " + stop.stationName + "에 도착합니다. 지금 출발하세요."
+    new Notification("🔔 343 버스", {
+      body: "343가 " + etaMin + "분 후 " + stop.stationName + "에 도착합니다. 지금 출발하세요."
     });
   }
 
   function runCheck() {
+    if (el.checkNowBtn.disabled) return;
     if (!map) { setStatus("먼저 1번에서 네이버 지도를 불러와주세요.", "error"); return; }
     var serviceKey = getServiceKey();
-    if (!serviceKey) { setStatus("먼저 2번에서 GBIS 서비스키를 입력해주세요.", "error"); return; }
+    if (!serviceKey) { setStatus("먼저 2번에서 서울시 버스 API 서비스키를 입력해주세요.", "error"); return; }
 
     refreshCurrentMode();
-    var stop = currentMode === "출근" ? stopToWorkConfig : stopToHomeConfig;
-    if (!stop) { setStatus("먼저 3번에서 " + currentMode + " 탑승 정류장을 설정해주세요.", "error"); return; }
+    var mode = currentMode;
 
     el.checkNowBtn.disabled = true;
     setStatus(currentMode + " 모드 · 위치/도착 정보 조회 중...", "loading");
 
-    loadStationsForRoute(serviceKey, stop.routeId)
+    loadStationsForRoute(serviceKey)
       .then(function (stations) {
         renderStationPolyline(stations);
-        var stopStation = stations.bySeq[stop.stationSeq];
+        var stop = stations.boarding[mode];
+        var stopStation = stop;
         renderStopMarker(stopStation);
 
         return Promise.all([
           loadArrival(serviceKey, stop),
-          loadBusPositions(serviceKey, stop.routeId)
+          loadBusPositions(serviceKey)
         ]).then(function (results) {
           var arrival = results[0];
           var buses = results[1];
 
-          var origin = currentMode === "출근" ? homeLoc : workLoc;
+          if (mode !== currentMode) return;
+          var origin = mode === "출근" ? homeLoc : workLoc;
           var walkMin;
           if (settings.walkMode === "manual" || !origin || !stopStation) {
             walkMin = settings.manualWalkMin;
@@ -1100,6 +974,7 @@
       })
       .finally(function () {
         el.checkNowBtn.disabled = false;
+        if (mode !== currentMode) runCheck();
       });
   }
 
@@ -1111,7 +986,7 @@
   }
 
   function maybeAutoStart() {
-    if (map && getServiceKey() && (stopToWorkConfig || stopToHomeConfig)) {
+    if (map && getServiceKey()) {
       runCheck();
     }
     restartAutoRefresh();
@@ -1120,7 +995,7 @@
   // ---------- 최초 설정 완료 시 1~5번 섹션 접기 ----------
 
   function isSetupComplete() {
-    return !!(localStorage.getItem("naver_ncp_key_id") && getServiceKey() && (stopToWorkConfig || stopToHomeConfig));
+    return !!(localStorage.getItem("naver_ncp_key_id") && getServiceKey());
   }
 
   function setSetupVisible(visible) {

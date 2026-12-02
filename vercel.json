@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/bus343.html" },
+    { "source": "/seoul-api/:group/:operation", "destination": "/api/seoul-bus?endpoint=/:group/:operation" }
+  ]
+}

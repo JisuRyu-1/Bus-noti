@@ -13,7 +13,7 @@
 ## 동작 방식
 
 ```
-9202 버스 ETA
+343 버스 ETA
 
 +
 
@@ -165,7 +165,7 @@ Google Directions API
 ```
 ──────────────────────────
 
-🚌 9202 Commute Assistant
+🚌 343 Commute Assistant
 
 출근
 
@@ -237,7 +237,7 @@ Google Directions API
 ```
 🔔
 
-9202가
+343가
 
 5분 후 도착합니다.
 
@@ -249,7 +249,7 @@ Google Directions API
 ```
 🔔
 
-9202가
+343가
 
 2정거장 전입니다.
 ```
