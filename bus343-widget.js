@@ -30,15 +30,46 @@ function currentMode() {
 }
 
 async function fetchItems(path, params) {
-  const query = Object.entries({ serviceKey: CONFIG.serviceKey, resultType: "json", ...params })
+  const operation = path.startsWith("/arrive/") ? "도착 정보" : "노선 정보";
+  let serviceKey = CONFIG.serviceKey.trim();
+  if (!serviceKey || serviceKey.startsWith("여기에_")) {
+    throw new Error("CONFIG.serviceKey에 공공데이터포털 인증키를 입력해주세요.");
+  }
+  try {
+    serviceKey = decodeURIComponent(serviceKey);
+  } catch {
+    throw new Error("인증키 형식이 잘못됐습니다. 공공데이터포털에서 키를 다시 복사해주세요.");
+  }
+  const query = Object.entries({ serviceKey, resultType: "json", ...params })
     .map(([key, value]) => key + "=" + encodeURIComponent(value)).join("&");
   const target = SEOUL_BASE + path + "?" + query;
   const req = new Request(CONFIG.proxyBase ? CONFIG.proxyBase + encodeURIComponent(target) : target);
   req.allowInsecureRequest = !CONFIG.proxyBase;
   req.timeoutInterval = 10;
-  const data = await req.loadJSON();
-  const header = data.msgHeader;
-  if (!header) throw new Error("서울시 버스 API 응답을 읽을 수 없습니다.");
+  let body;
+  try {
+    body = await req.loadString();
+  } catch {
+    throw new Error(operation + " API에 연결할 수 없습니다.");
+  }
+  const status = req.response && req.response.statusCode;
+  if (status === 401 || status === 403) {
+    throw new Error(operation + " 인증 실패 (HTTP " + status + "). 인증키와 활용 승인을 확인해주세요.");
+  }
+  if (status >= 400) throw new Error(operation + " API 오류 (HTTP " + status + ")");
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    throw new Error(operation + " API가 JSON 응답을 반환하지 않았습니다.");
+  }
+  const gatewayError = data && data.OpenAPI_ServiceResponse && data.OpenAPI_ServiceResponse.cmmMsgHeader;
+  if (gatewayError) {
+    const code = gatewayError.returnReasonCode;
+    throw new Error(operation + " API 요청 거절" + (code ? " (코드 " + code + ")" : "") + ". 인증키와 활용 승인을 확인해주세요.");
+  }
+  const header = data && data.msgHeader;
+  if (!header) throw new Error(operation + " API 응답에 결과 정보가 없습니다.");
   if (String(header.headerCd) === "4") return [];
   if (String(header.headerCd) !== "0") throw new Error(header.headerMsg || "서울시 버스 API 오류");
   const list = data.msgBody && data.msgBody.itemList;
@@ -55,7 +86,17 @@ async function fetchArrival(stop) {
   const message = String(arrival && arrival.arrmsg1 || "");
   const minutes = message.match(/(\d+)분/);
   const seconds = message.match(/(\d+)초/);
-  return minutes ? Number(minutes[1]) : seconds ? 1 : /곧 도착|도착임박/.test(message) ? 0 : null;
+  const stops = message.match(/(\d+)\s*(?:번\s*째|정류장|정거장|정류소)\s*전/);
+  const etaMin = minutes ? Number(minutes[1]) : seconds ? 1 : /곧\s*도착|도착\s*임박/.test(message) ? 0 : null;
+  let stopsLabel = stops ? Number(stops[1]) + "정류장 전" : "";
+  if (!stopsLabel && etaMin !== null) {
+    const busOrder = Number(arrival.sectOrd1);
+    const stopOrder = Number(station.seq);
+    if (Number.isInteger(busOrder) && busOrder > 0 && Number.isInteger(stopOrder) && stopOrder > busOrder) {
+      stopsLabel = "약 " + (stopOrder - busOrder) + "정류장 전";
+    }
+  }
+  return { etaMin, stopsLabel };
 }
 
 function levelInfo(remain) {
@@ -69,12 +110,12 @@ async function buildData() {
   const stop = CONFIG[mode];
   const modeLabel = mode === "toWork" ? "출근" : "퇴근";
   try {
-    const etaMin = await fetchArrival(stop);
+    const { etaMin, stopsLabel } = await fetchArrival(stop);
     if (etaMin == null) {
       return { modeLabel, stop, ok: false, message: "도착 정보 없음" };
     }
     const remain = etaMin - stop.walkMin - CONFIG.bufferMin;
-    return { modeLabel, stop, ok: true, etaMin, walkMin: stop.walkMin, remain };
+    return { modeLabel, stop, ok: true, etaMin, stopsLabel, walkMin: stop.walkMin, remain };
   } catch (e) {
     return { modeLabel, stop, ok: false, message: "조회 실패: " + (e.message || "") };
   }
@@ -87,9 +128,12 @@ function addRectangular(widget, data) {
     return;
   }
   const lvl = levelInfo(data.remain);
-  widget.addText(lvl.emoji + " " + data.modeLabel + " · " + data.etaMin + "분 후").font = Font.boldSystemFont(13);
+  const etaLine = widget.addText([lvl.emoji + " " + data.etaMin + "분 후", data.stopsLabel].filter(Boolean).join(" · "));
+  etaLine.font = Font.boldSystemFont(13);
+  etaLine.lineLimit = 1;
+  etaLine.minimumScaleFactor = 0.7;
   widget.addText("도보" + data.walkMin + "·여유" + data.remain.toFixed(1) + "분").font = Font.systemFont(11);
-  const stopLine = widget.addText(data.stop.stationName);
+  const stopLine = widget.addText(data.modeLabel + " · " + data.stop.stationName);
   stopLine.font = Font.systemFont(10);
   stopLine.textOpacity = 0.7;
 }
@@ -105,12 +149,20 @@ function addCircular(widget, data) {
   const sub = widget.addText("분여유");
   sub.font = Font.systemFont(9);
   sub.centerAlignText();
+  if (data.stopsLabel) {
+    const stops = widget.addText(data.stopsLabel);
+    stops.font = Font.systemFont(8);
+    stops.lineLimit = 1;
+    stops.minimumScaleFactor = 0.6;
+    stops.centerAlignText();
+  }
 }
 
 function addInline(widget, data) {
   if (!data.ok) { widget.addText("343 정보없음"); return; }
   const lvl = levelInfo(data.remain);
-  widget.addText(lvl.emoji + " " + data.etaMin + "분 후 · 여유" + data.remain.toFixed(0) + "분");
+  const detail = data.stopsLabel || "여유" + data.remain.toFixed(0) + "분";
+  widget.addText(lvl.emoji + " " + data.etaMin + "분 후 · " + detail);
 }
 
 function addHomeScreen(widget, data) {
@@ -126,7 +178,7 @@ function addHomeScreen(widget, data) {
     return;
   }
   const lvl = levelInfo(data.remain);
-  const eta = widget.addText(lvl.emoji + " 다음 버스 " + data.etaMin + "분 후");
+  const eta = widget.addText([lvl.emoji + " " + data.etaMin + "분 후", data.stopsLabel].filter(Boolean).join(" · "));
   eta.textColor = Color.white();
   eta.font = Font.systemFont(13);
   widget.addSpacer(2);
