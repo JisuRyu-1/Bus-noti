@@ -83,7 +83,7 @@
   button.secondary:hover { background: #eef2ff; }
   .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   input[type="checkbox"] { width: 20px; height: 20px; }
-  #map {
+  #map, #osm {
     height: 380px;
     width: 100%;
     border: 1px solid var(--border);
@@ -141,6 +141,8 @@
   .metric .value { font-size: 22px; font-weight: 700; }
   .metric .label { font-size: 12px; color: var(--muted); }
 </style>
+<link rel="stylesheet" href="leaflet/dist/leaflet.css">
+<script src="leaflet/dist/leaflet.js"></script>
 </head>
 <body>
 <header>
@@ -154,9 +156,9 @@
   </div>
   <div id="setupSections">
   <section class="panel" aria-labelledby="naver-heading">
-    <h2 id="naver-heading">1. 네이버 지도 API 키 입력</h2>
+    <h2 id="naver-heading">1. 네이버 지도 API 키 입력 (선택)</h2>
     <div class="field">
-      <label for="ncpKeyId">Client ID (ncpKeyId)<span aria-hidden="true">*</span> <span class="note">필수 입력</span></label>
+      <label for="ncpKeyId">Client ID (선택)</label>
       <input type="text" id="ncpKeyId" name="ncpKeyId" autocomplete="off"
              placeholder="네이버클라우드플랫폼(NCP)에서 발급받은 Client ID를 붙여넣으세요" />
     </div>
@@ -169,11 +171,11 @@
       <ol>
         <li><a href="https://console.ncloud.com/" target="_blank" rel="noopener">console.ncloud.com</a> 가입(무료) 후 <strong>AI·NAVER API &gt; Application Service &gt; Maps</strong> 이동</li>
         <li>"이용 신청"에서 <strong>Web Dynamic Map</strong> 선택 후 Application 등록</li>
-        <li><strong>Web 서비스 URL은 포트·경로 없이 <code>http://localhost</code>만 입력</strong></li>
+        <li><strong>Web 서비스 URL은 포트·경로 없이 <code>http://localhost</code> 또는 실제 배포 도메인 입력</strong></li>
         <li>발급된 <strong>Client ID</strong>를 위 입력창에 붙여넣고 "지도 불러오기" 클릭</li>
       </ol>
       <p class="note">
-        ⚠️ 이 파일을 더블클릭으로 바로 열면 지도가 뜨지 않습니다. 폴더에서 <code>python3 -m http.server 8000</code> 실행 후
+        ⚠️ 이 파일을 더블클릭으로 바로 열면 지도가 뜨지 않습니다. 폴더에서 <code>python bus_server.py</code> 실행 후
         <code>http://localhost:8000/bus343.html</code>로 접속해주세요.
       </p>
     </details>
@@ -324,7 +326,15 @@
       <div class="metric"><div class="value" id="metricStops">-</div><div class="label">남은 정류장</div></div>
     </div>
 
-    <div id="map" role="img" aria-label="343번 버스 노선 지도"></div>
+    <h2>343번 실시간 위치</h2>
+    <div class="field-inline">
+      <button type="button" class="secondary" id="showFleet">전체 보기</button>
+      <span id="fleetStatus" class="note" role="status">위치 조회 대기 중</span>
+    </div>
+    <p class="note" id="provider"></p>
+    <div id="osm" hidden aria-label="343번 버스 노선 지도"></div>
+    <div id="map" role="region" aria-label="343번 버스 노선 지도"></div>
+    <p class="note">지도에서 차량을 누르면 갱신할 때마다 해당 차량을 따라갑니다. ‘정류소 기준’은 차량 좌표가 없어 정류소에 표시한 위치입니다.</p>
 
     <table id="busTable">
       <caption id="table-heading">현재 운행 중인 343번 버스</caption>
@@ -344,7 +354,7 @@
       </tbody>
     </table>
     <p class="note" style="margin-top:10px;">
-      ※ 버스 위치는 정밀 GPS가 아닌 "가장 최근 통과/도착 정류소" 기준이며, 도보시간은 실제 도로 경로가 아닌 직선거리 기반 추정치입니다. 두 값 모두 참고용으로만 사용하세요.
+      ※ 서울시 제공 위치는 실제 운행보다 늦을 수 있습니다. 자동 도보시간은 직선거리 기반 추정치입니다.
     </p>
   </section>
 </main>
@@ -523,9 +533,60 @@
   var savedNcpKey = localStorage.getItem("naver_ncp_key_id");
   if (savedNcpKey) el.ncpKeyInput.value = savedNcpKey;
 
+  var maps, usingOSM = false;
+  var provider = document.getElementById("provider");
+
+  function useOpenMap(reason) {
+    if (usingOSM) return;
+    usingOSM = true;
+    clearBusMarkers();
+    fleetBounds = null;
+    initialView = true;
+    document.getElementById("map").hidden = true;
+    document.getElementById("osm").hidden = false;
+    el.loadMapBtn.disabled = false;
+    el.mapLoadNote.textContent = reason;
+    provider.textContent = "OpenStreetMap · " + reason;
+    var osm = L.map("osm").setView([37.49, 127.09], 12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(osm);
+    map = {
+      setCenter: function (point) { osm.panTo(point, {animate:false}); },
+      setZoom: function (zoom) { osm.setZoom(zoom); },
+      fitBounds: function (bounds) { osm.fitBounds(bounds, {padding:[32,32], maxZoom:16}); }
+    };
+    // 기존 지도 렌더러가 사용하는 좌표, 레이어, 이벤트 인터페이스
+    maps = {
+      LatLng: L.LatLng, LatLngBounds: L.LatLngBounds, Point: L.Point,
+      Marker: function (opts) {
+        var marker = L.marker(opts.position, {icon:L.divIcon({
+          html:opts.icon.content, className:"bus-icon", iconAnchor:opts.icon.anchor, iconSize:null
+        })}).addTo(osm);
+        marker.setMap = function () { marker.remove(); };
+        return marker;
+      },
+      Polyline: function (opts) {
+        var line = L.polyline(opts.path, {color:opts.strokeColor, weight:opts.strokeWeight, opacity:opts.strokeOpacity}).addTo(osm);
+        line.setMap = function () { line.remove(); };
+        return line;
+      },
+      InfoWindow: function (opts) {
+        var popup = L.popup().setContent(opts.content);
+        this.open = function (_, marker) { popup.setLatLng(marker.getLatLng()).openOn(osm); };
+        this.close = function () { popup.remove(); };
+      },
+      Event: {addListener:function (marker, event, fn) { marker.on(event, fn); }}
+    };
+    osm.on("click", function (e) { chooseLocation(e.latlng.lat, e.latlng.lng); });
+    restoreLocations();
+    maybeAutoStart();
+  }
+
   window.navermap_authFailure = function () {
-    el.mapLoadNote.textContent = "인증 실패: Client ID 또는 등록된 Web 서비스 URL을 확인해주세요.";
-    setStatus("네이버 지도 인증에 실패했습니다. Client ID와 http(s) 접속 방식을 확인해주세요.", "error");
+    useOpenMap("네이버 인증 실패로 대체 지도를 사용합니다. Client ID와 Web 서비스 URL(" +
+      location.protocol + "//" + location.hostname + ")을 확인하세요.");
   };
 
   function loadNaverMap(clientId) {
@@ -539,26 +600,40 @@
     script.id = "naverMapsScript";
     script.src = "https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=" + encodeURIComponent(clientId);
     script.onload = function () {
-      initMap();
+      if (usingOSM) return;
+      try {
+        maps = window.naver.maps;
+        initMap();
+      } catch (err) {
+        useOpenMap("네이버 지도를 초기화하지 못했습니다.");
+        return;
+      }
+      if (usingOSM) return;
+      provider.textContent = "네이버 지도";
       el.mapLoadNote.textContent = "지도를 불러왔습니다.";
       el.loadMapBtn.disabled = false;
       maybeAutoStart();
     };
     script.onerror = function () {
-      el.mapLoadNote.textContent = "지도 스크립트 로드 실패 (네트워크 상태를 확인해주세요).";
+      useOpenMap("네이버 지도 연결 실패로 대체 지도를 사용합니다.");
       el.loadMapBtn.disabled = false;
     };
     document.body.appendChild(script);
   }
 
   function initMap() {
-    map = new naver.maps.Map("map", {
-      center: new naver.maps.LatLng(37.4780, 127.1160),
+    map = new maps.Map("map", {
+      center: new maps.LatLng(37.4780, 127.1160),
       zoom: 12
     });
-    naver.maps.Event.addListener(map, "click", function (e) {
+    maps.Event.addListener(map, "click", function (e) {
+      chooseLocation(e.coord.lat(), e.coord.lng());
+    });
+    restoreLocations();
+  }
+
+  function chooseLocation(lat, lng) {
       if (!pendingLocationTarget) return;
-      var lat = e.coord.lat(), lng = e.coord.lng();
       if (pendingLocationTarget === "home") {
         homeLoc = { lat: lat, lng: lng };
         saveJson("commute_home", homeLoc);
@@ -571,18 +646,20 @@
         el.locationNote.textContent = "회사 위치가 저장되었습니다.";
       }
       pendingLocationTarget = null;
-    });
+  }
+
+  function restoreLocations() {
     if (homeLoc) placeFixedMarker("home", homeLoc, "🏠");
     if (workLoc) placeFixedMarker("work", workLoc, "🏢");
   }
 
   function placeFixedMarker(kind, loc, emoji) {
-    var marker = new naver.maps.Marker({
-      position: new naver.maps.LatLng(loc.lat, loc.lng),
+    var marker = new maps.Marker({
+      position: new maps.LatLng(loc.lat, loc.lng),
       map: map,
       icon: {
         content: '<div style="font-size:22px;line-height:1;">' + emoji + '</div>',
-        anchor: new naver.maps.Point(11, 11)
+        anchor: new maps.Point(11, 11)
       }
     });
     if (kind === "home") { if (homeMarker) homeMarker.setMap(null); homeMarker = marker; }
@@ -593,9 +670,9 @@
     var v = el.ncpKeyInput.value.trim();
     if (!v) { el.mapLoadNote.textContent = "먼저 Client ID를 입력해주세요."; return; }
     localStorage.setItem("naver_ncp_key_id", v);
-    loadNaverMap(v);
+    location.reload();
   });
-  if (savedNcpKey) loadNaverMap(savedNcpKey);
+
 
   el.setHomeBtn.addEventListener("click", function () {
     if (!map) { el.locationNote.textContent = "먼저 지도를 불러와주세요."; return; }
@@ -618,6 +695,7 @@
     if (!v) { el.keySavedNote.textContent = "먼저 서비스키를 입력해주세요."; return; }
     localStorage.setItem("seoul_bus_service_key", v);
     el.keySavedNote.textContent = "저장되었습니다.";
+    maybeAutoStart();
   });
 
   var savedCorsProxy = localStorage.getItem("seoul_bus_cors_proxy");
@@ -776,9 +854,9 @@
     if (routePolyline) routePolyline.setMap(null);
     var latlngs = stations.list
       .filter(function (s) { return !isNaN(s.lat) && !isNaN(s.lng); })
-      .map(function (s) { return new naver.maps.LatLng(s.lat, s.lng); });
+      .map(function (s) { return new maps.LatLng(s.lat, s.lng); });
     if (latlngs.length > 1) {
-      routePolyline = new naver.maps.Polyline({
+      routePolyline = new maps.Polyline({
         map: map, path: latlngs, strokeColor: "#1a56db", strokeWeight: 3, strokeOpacity: 0.6
       });
     }
@@ -787,10 +865,10 @@
   function renderStopMarker(station) {
     if (stopMarker) stopMarker.setMap(null);
     if (!station) return;
-    stopMarker = new naver.maps.Marker({
-      position: new naver.maps.LatLng(station.lat, station.lng),
+    stopMarker = new maps.Marker({
+      position: new maps.LatLng(station.lat, station.lng),
       map: map,
-      icon: { content: '<div style="font-size:22px;line-height:1;">🚏</div>', anchor: new naver.maps.Point(11, 11) }
+      icon: { content: '<div style="font-size:22px;line-height:1;">🚏</div>', anchor: new maps.Point(11, 11) }
     });
   }
 
@@ -826,10 +904,41 @@
     return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 복정역 방향" };
   }
 
+  var fleetStatus = document.getElementById("fleetStatus");
+  var followed = null, fleetBounds = null, initialView = true;
+  document.getElementById("showFleet").addEventListener("click", function () {
+    followed = null;
+    initialView = !fleetBounds;
+    if (fleetBounds) map.fitBounds(fleetBounds);
+    updateFleetStatus();
+  });
+
+  var fleetSummary = fleetStatus.textContent;
+  function updateFleetStatus() {
+    fleetStatus.textContent = (followed ? followed.name + " 추적 중 · " : "") + fleetSummary;
+  }
+
+  function markFleetError() {
+    clearBusMarkers();
+    fleetBounds = null;
+    followed = null;
+    fleetSummary = "위치 조회 실패";
+    updateFleetStatus();
+  }
+
+  function validPosition(lat, lng) {
+    return lat > 37 && lat < 38 && lng > 126 && lng < 128;
+  }
+
   function renderBuses(buses, stations) {
     clearBusMarkers();
+    fleetBounds = null;
+    var target = null, estimates = 0;
     el.tableBody.innerHTML = "";
     if (buses.length === 0) {
+      followed = null;
+      fleetSummary = "표시할 차량이 없습니다";
+      updateFleetStatus();
       el.tableBody.innerHTML = '<tr><td colspan="5" class="note">현재 운행 중인 343번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
       return;
     }
@@ -850,34 +959,63 @@
       el.tableBody.appendChild(row);
 
       var lat = parseFloat(bus.gpsY), lng = parseFloat(bus.gpsX);
-      if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && station) {
+      if (!validPosition(lat, lng)) {
+        lat = Number(bus.tmY); lng = Number(bus.tmX);
+      }
+      var estimated = !validPosition(lat, lng);
+      if (estimated && station) {
         lat = station.lat; lng = station.lng;
       }
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        var position = new naver.maps.LatLng(lat, lng);
-        var marker = new naver.maps.Marker({
+      if (validPosition(lat, lng)) {
+        if (estimated) estimates++;
+        var id = bus.vehId || bus.plainNo;
+        var name = bus.plainNo || id || "343";
+        var position = new maps.LatLng(lat, lng);
+        if (followed && followed.id === id) target = position;
+        var marker = new maps.Marker({
           position: position,
           map: map,
           icon: {
             content: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + dir.color +
               ';color:#fff;border-radius:12px;padding:2px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">' +
-              dir.arrow + ' ' + escapeHtml(bus.plainNo || "343") + '</div>',
-            anchor: new naver.maps.Point(20, 10)
+              dir.arrow + ' ' + escapeHtml(name) + (estimated ? ' · 정류소 기준' : '') + '</div>',
+            anchor: new maps.Point(20, 10)
           }
         });
-        var infoWindow = new naver.maps.InfoWindow({
+        var infoWindow = new maps.InfoWindow({
           content: "<div style='padding:8px 10px;font-size:13px;'>" +
             "<strong>" + escapeHtml(bus.plainNo || "343번 버스") + "</strong> " +
             "<span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span><br/>" +
-            escapeHtml(stateLabel) + " · " + escapeHtml(station ? station.stationName : "정류소 정보 없음") + "</div>"
+            (estimated ? "정류소 기준" : "차량 좌표") + " · " + escapeHtml(stateLabel) + " · " + escapeHtml(station ? station.stationName : "정류소 정보 없음") + "</div>"
         });
-        naver.maps.Event.addListener(marker, "click", function () { infoWindow.open(map, marker); });
+        maps.Event.addListener(marker, "click", function () {
+          if (id) {
+            followed = { id: id, name: name };
+            map.setCenter(position);
+            map.setZoom(16);
+            updateFleetStatus();
+          }
+          infoWindow.open(map, marker);
+        });
         busMarkers.push(marker);
         busInfoWindows.push(infoWindow);
-        bounds = bounds ? bounds.extend(position) : new naver.maps.LatLngBounds(position, position);
+        if (bounds) bounds.extend(position);
+        else bounds = new maps.LatLngBounds(position, position);
       }
     });
-    if (bounds) map.fitBounds(bounds);
+    fleetBounds = bounds;
+    fleetSummary = "차량 좌표 " + (busMarkers.length - estimates) + "대 · 정류소 기준 " + estimates +
+      "대 · " + new Date().toLocaleTimeString("ko-KR") + " 조회";
+    if (target) map.setCenter(target);
+    else if (followed) {
+      followed = null;
+      fleetSummary += " · 추적 차량 위치 없음";
+    }
+    if (initialView && bounds) {
+      map.fitBounds(bounds);
+      initialView = false;
+    }
+    updateFleetStatus();
   }
 
   function renderDashboard(arrival, walkMin, stop) {
@@ -938,20 +1076,22 @@
     setStatus(currentMode + " 모드 · 위치/도착 정보 조회 중...", "loading");
 
     loadStationsForRoute(serviceKey)
+      .catch(function (error) { markFleetError(); throw error; })
       .then(function (stations) {
         renderStationPolyline(stations);
         var stop = stations.boarding[mode];
         var stopStation = stop;
         renderStopMarker(stopStation);
 
-        return Promise.all([
+        return Promise.allSettled([
           loadArrival(serviceKey, stop),
           loadBusPositions(serviceKey)
         ]).then(function (results) {
-          var arrival = results[0];
-          var buses = results[1];
-
           if (mode !== currentMode) return;
+          if (results[1].status === "fulfilled") renderBuses(results[1].value, stations);
+          else markFleetError();
+          if (results[0].status === "rejected") throw results[0].reason;
+          var arrival = results[0].value;
           var origin = mode === "출근" ? homeLoc : workLoc;
           var walkMin;
           if (settings.walkMode === "manual" || !origin || !stopStation) {
@@ -961,8 +1101,8 @@
             walkMin = meters / settings.walkSpeedMpm;
           }
 
-          renderBuses(buses, stations);
           renderDashboard(arrival, walkMin, stop);
+          if (results[1].status === "rejected") throw results[1].reason;
 
           var now = new Date();
           setStatus("마지막 업데이트: " + now.toLocaleTimeString("ko-KR") + " · " + currentMode + " 모드", "ok");
@@ -995,7 +1135,7 @@
   // ---------- 최초 설정 완료 시 1~5번 섹션 접기 ----------
 
   function isSetupComplete() {
-    return !!(localStorage.getItem("naver_ncp_key_id") && getServiceKey());
+    return !!getServiceKey();
   }
 
   function setSetupVisible(visible) {
@@ -1012,7 +1152,10 @@
     setSetupVisible(el.setupSections.hidden);
   });
 
-  restartAutoRefresh();
+  if (location.protocol === "file:") {
+    setStatus("python bus_server.py 실행 후 http://localhost:8000/bus343.html 로 접속하세요.", "error");
+  } else if (savedNcpKey) loadNaverMap(savedNcpKey);
+  else useOpenMap("네이버 키 없이 사용 중");
 })();
 </script>
 </body>
