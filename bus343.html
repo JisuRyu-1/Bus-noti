@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>343 Commute Assistant</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   :root {
     color-scheme: light;
@@ -27,7 +28,7 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+    font-family: "Pretendard Variable", Pretendard, sans-serif;
     color: var(--text);
     background: var(--bg);
     line-height: 1.5;
@@ -143,6 +144,11 @@
 </style>
 <link rel="stylesheet" href="leaflet/dist/leaflet.css">
 <script src="leaflet/dist/leaflet.js"></script>
+<style>
+  button, input, select, textarea, option, code, pre,
+  .leaflet-container, .leaflet-container .leaflet-bar a,
+  .leaflet-container a.leaflet-popup-close-button { font-family: inherit; }
+</style>
 </head>
 <body>
 <header>

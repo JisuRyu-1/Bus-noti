@@ -121,37 +121,49 @@ async function buildData() {
   }
 }
 
+function pretendard(size, bold = false) {
+  try {
+    return new Font(bold ? "Pretendard-Bold" : "Pretendard-Regular", size);
+  } catch {
+    return bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  }
+}
+
+function pretendardBold(size) {
+  return pretendard(size, true);
+}
+
 function addRectangular(widget, data) {
   if (!data.ok) {
-    widget.addText("🚌 343 · " + data.modeLabel).font = Font.boldSystemFont(13);
-    widget.addText(data.message).font = Font.systemFont(11);
+    widget.addText("🚌 343 · " + data.modeLabel).font = pretendardBold(13);
+    widget.addText(data.message).font = pretendard(11);
     return;
   }
   const lvl = levelInfo(data.remain);
   const etaLine = widget.addText([lvl.emoji + " " + data.etaMin + "분 후", data.stopsLabel].filter(Boolean).join(" · "));
-  etaLine.font = Font.boldSystemFont(13);
+  etaLine.font = pretendardBold(13);
   etaLine.lineLimit = 1;
   etaLine.minimumScaleFactor = 0.7;
-  widget.addText("도보" + data.walkMin + "·여유" + data.remain.toFixed(1) + "분").font = Font.systemFont(11);
+  widget.addText("도보" + data.walkMin + "·여유" + data.remain.toFixed(1) + "분").font = pretendard(11);
   const stopLine = widget.addText(data.modeLabel + " · " + data.stop.stationName);
-  stopLine.font = Font.systemFont(10);
+  stopLine.font = pretendard(10);
   stopLine.textOpacity = 0.7;
 }
 
 function addCircular(widget, data) {
   if (!data.ok) {
-    widget.addText("–").font = Font.boldSystemFont(20);
+    widget.addText("–").font = pretendardBold(20);
     return;
   }
   const t = widget.addText(String(Math.max(0, Math.round(data.remain))));
-  t.font = Font.boldSystemFont(22);
+  t.font = pretendardBold(22);
   t.centerAlignText();
   const sub = widget.addText("분여유");
-  sub.font = Font.systemFont(9);
+  sub.font = pretendard(9);
   sub.centerAlignText();
   if (data.stopsLabel) {
     const stops = widget.addText(data.stopsLabel);
-    stops.font = Font.systemFont(8);
+    stops.font = pretendard(8);
     stops.lineLimit = 1;
     stops.minimumScaleFactor = 0.6;
     stops.centerAlignText();
@@ -159,37 +171,38 @@ function addCircular(widget, data) {
 }
 
 function addInline(widget, data) {
-  if (!data.ok) { widget.addText("343 정보없음"); return; }
+  if (!data.ok) { widget.addText("343 정보없음").font = pretendard(12); return; }
   const lvl = levelInfo(data.remain);
   const detail = data.stopsLabel || "여유" + data.remain.toFixed(0) + "분";
-  widget.addText(lvl.emoji + " " + data.etaMin + "분 후 · " + detail);
+  widget.addText(lvl.emoji + " " + data.etaMin + "분 후 · " + detail).font = pretendard(12);
 }
 
 function addHomeScreen(widget, data) {
   widget.backgroundColor = new Color("#111827");
   const title = widget.addText("🚌 343 · " + data.modeLabel);
   title.textColor = Color.white();
-  title.font = Font.boldSystemFont(15);
+  title.font = pretendardBold(15);
   widget.addSpacer(6);
 
   if (!data.ok) {
     const msg = widget.addText(data.message);
+    msg.font = pretendard(13);
     msg.textColor = Color.white();
     return;
   }
   const lvl = levelInfo(data.remain);
   const eta = widget.addText([lvl.emoji + " " + data.etaMin + "분 후", data.stopsLabel].filter(Boolean).join(" · "));
   eta.textColor = Color.white();
-  eta.font = Font.systemFont(13);
+  eta.font = pretendard(13);
   widget.addSpacer(2);
   const detail = widget.addText("도보 " + data.walkMin + "분 · 여유 " + data.remain.toFixed(1) + "분");
   detail.textColor = Color.white();
-  detail.font = Font.systemFont(12);
+  detail.font = pretendard(12);
   detail.textOpacity = 0.85;
   widget.addSpacer(4);
   const stopName = widget.addText(data.stop.stationName);
   stopName.textColor = Color.white();
-  stopName.font = Font.systemFont(11);
+  stopName.font = pretendard(11);
   stopName.textOpacity = 0.6;
 }
 
