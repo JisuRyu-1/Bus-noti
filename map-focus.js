@@ -1,0 +1,66 @@
+var MapFocus = {};
+MapFocus.distance = function (a, b) { return 111320 * Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)); };
+MapFocus.valid = function (p) { return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat > 37 && p.lat < 38 && p.lng > 126 && p.lng < 128; };
+MapFocus.locate = function () { if (!MapFocus.locationPromise) MapFocus.locationPromise = new Promise(function (resolve) { if (!navigator.geolocation) return resolve(null); navigator.geolocation.getCurrentPosition(function (p) { var loc = { lat: p.coords.latitude, lng: p.coords.longitude }; resolve(MapFocus.valid(loc) && p.coords.accuracy <= 3000 ? loc : null); }, function () { resolve(null); }, { timeout: 8000, maximumAge: 60000 }); }); return MapFocus.locationPromise; };
+MapFocus.side = function (seq, turn) { seq = Number(seq); turn = Number(turn); return Number.isFinite(seq) && seq > 0 && Number.isFinite(turn) && turn > 0 ? (seq <= turn ? 1 : 2) : null; };
+MapFocus.candidates = function (stations, mode, loc) { var base = stations.boarding[mode], side = MapFocus.side(base.stationSeq, stations.turnaroundSeq); return stations.list.filter(function (s) { return s.stationId && MapFocus.valid(s) && (!side || MapFocus.side(s.stationSeq, stations.turnaroundSeq) === side); }).sort(function (a, b) { return loc ? MapFocus.distance(loc, a) - MapFocus.distance(loc, b) : Number(a.stationSeq) - Number(b.stationSeq); }); };
+MapFocus.position = function (bus, stations) { var p = { lat: parseFloat(bus.gpsY), lng: parseFloat(bus.gpsX) }; if (!MapFocus.valid(p)) p = { lat: Number(bus.tmY), lng: Number(bus.tmX) }; if (!MapFocus.valid(p)) p = stations.bySeq[bus.sectOrd]; return MapFocus.valid(p) ? p : null; };
+MapFocus.approaching = function (buses, stations, stop) { var seq = Number(stop.stationSeq), side = MapFocus.side(seq, stations.turnaroundSeq); return buses.filter(function (b) { var n = Number(b.sectOrd); return n > 0 && n <= seq && (!side || MapFocus.side(n, stations.turnaroundSeq) === side) && MapFocus.position(b, stations); }).sort(function (a, b) { return Number(b.sectOrd) - Number(a.sectOrd); }).slice(0, 3); };
+MapFocus.fit = function (map, maps, buses, stations, stop) { if (!MapFocus.valid(stop)) return false; var points = [stop]; MapFocus.approaching(buses, stations, stop).forEach(function (b) { var p = MapFocus.position(b, stations); if (p && !points.some(function (x) { return x.lat === p.lat && x.lng === p.lng; })) points.push(p); }); var first = new maps.LatLng(points[0].lat, points[0].lng); if (points.length === 1) { map.setCenter(first); map.setZoom(16); } else { var bounds = new maps.LatLngBounds(first, first); points.slice(1).forEach(function (p) { bounds.extend(new maps.LatLng(p.lat, p.lng)); }); map.fitBounds(bounds); } return true; };
+MapFocus.allows = function (bus, stations, stop) { var filter = MapFocus.filter ? MapFocus.filter.value : "current", side = MapFocus.side(stop.stationSeq, stations.turnaroundSeq), busSide = MapFocus.side(bus.sectOrd, stations.turnaroundSeq); if (filter === "all" || !side) return true; return busSide && (filter === "current" ? busSide === side : busSide !== side); };
+MapFocus.busy = function (value) { if (MapFocus.select) MapFocus.select.disabled = value; if (MapFocus.filter) MapFocus.filter.disabled = value; };
+MapFocus.makePanel = function () {
+    var panel = document.createElement("div"), stopLabel = document.createElement("label"), filterLabel = document.createElement("label");
+    var select = document.createElement("select"), filter = document.createElement("select"), note = document.createElement("span");
+    panel.className = "field-inline";
+    stopLabel.textContent = "탑승 정류장 "; stopLabel.appendChild(select);
+    filterLabel.textContent = "차량 방향 ";
+    filter.add(new Option("현재 방향", "current"));
+    filter.add(new Option("반대 방향", "opposite"));
+    filter.add(new Option("전체 방향", "all"));
+    filterLabel.appendChild(filter);
+    note.className = "note";
+    panel.append(stopLabel, filterLabel, note);
+    document.getElementById("osm").before(panel);
+    select.onchange = function () {
+        MapFocus.selected = select.value;
+        MapFocus.onStop();
+    };
+    filter.onchange = function () { MapFocus.onFilter(); };
+    MapFocus.select = select;
+    MapFocus.filter = filter;
+    MapFocus.note = note;
+};
+
+MapFocus.choose = function (stations, mode, loc, onStop, onFilter) {
+    var base = stations.boarding[mode];
+    if (!base) return base;
+    if (MapFocus.mode !== mode) { MapFocus.mode = mode; MapFocus.selected = null; }
+    if (!MapFocus.select) MapFocus.makePanel();
+    MapFocus.onStop = onStop; MapFocus.onFilter = onFilter; MapFocus.loc = loc;
+    var list = MapFocus.candidates(stations, mode, loc);
+    var stop = list.find(function (s) { return String(s.stationSeq) === String(MapFocus.selected); });
+    if (!stop) stop = loc && list[0] && MapFocus.distance(loc, list[0]) < 1000 ? list[0] : base;
+    if (list.indexOf(stop) === -1) list.unshift(stop);
+    MapFocus.select.replaceChildren();
+    list.forEach(function (s) {
+        var label = s.stationName + " (" + s.arsId + ")";
+        if (loc && MapFocus.valid(s)) label += " · " + Math.round(MapFocus.distance(loc, s)) + "m";
+        MapFocus.select.add(new Option(label, String(s.stationSeq)));
+
+    });
+    MapFocus.select.value = String(stop.stationSeq);
+    MapFocus.note.textContent = loc ? "현재 위치 기준 · 방향을 확인하세요" : "위치 사용 불가 · 정류장을 직접 선택하세요";
+    if (loc && (!MapFocus.valid(stop) || MapFocus.distance(loc, stop) >= 1000)) {
+        MapFocus.note.textContent = "현재 위치에서 1km 이상 · 정류장을 확인하세요";
+
+    }
+    return stop;
+
+};
+MapFocus.waitLocation = function () {
+    if (MapFocus.waitPromise) return MapFocus.waitPromise;
+    var deadline = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 8000); });
+    return MapFocus.waitPromise = Promise.race([MapFocus.locate(), deadline]);
+
+};

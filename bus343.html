@@ -341,7 +341,7 @@
     <div id="osm" hidden aria-label="343번 버스 노선 지도"></div>
     <div id="map" role="region" aria-label="343번 버스 노선 지도"></div>
     <p class="note" id="routePathNote" role="status" hidden></p>
-    <p class="note">지도에서 차량을 누르면 갱신할 때마다 해당 차량을 따라갑니다. ‘정류소 기준’은 차량 좌표가 없어 정류소에 표시한 위치입니다.</p>
+    <p class="note">마커 숫자는 차량번호 끝 4자리, 굵은 테두리는 선택 정류장 앞쪽의 최대 3대입니다. 지도에서 차량을 누르면 갱신할 때마다 해당 차량을 따라갑니다. ‘~’는 차량 좌표가 없어 정류소에 표시한 위치입니다.</p>
 
     <table id="busTable">
       <caption id="table-heading">현재 운행 중인 343번 버스</caption>
@@ -366,6 +366,7 @@
   </section>
 </main>
 
+<script src="map-focus.js"></script>
 <script>
 (function () {
   "use strict";
@@ -555,6 +556,8 @@
     el.mapLoadNote.textContent = reason;
     provider.textContent = "OpenStreetMap · " + reason;
     var osm = L.map("osm").setView([37.49, 127.09], 12);
+    osm.on("dragstart", function () { initialView = false; followed = null; updateFleetStatus(); });
+    document.getElementById("osm").addEventListener("wheel", function () { initialView = false; followed = null; updateFleetStatus(); }, { passive: true });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -633,6 +636,8 @@
       center: new maps.LatLng(37.4780, 127.1160),
       zoom: 12
     });
+    maps.Event.addListener(map, "dragstart", function () { initialView = false; followed = null; updateFleetStatus(); });
+    document.getElementById("map").addEventListener("wheel", function () { initialView = false; followed = null; updateFleetStatus(); }, { passive: true });
     maps.Event.addListener(map, "click", function (e) {
       chooseLocation(e.coord.lat(), e.coord.lng());
     });
@@ -941,7 +946,11 @@
     fleetStatus.textContent = (followed ? followed.name + " 추적 중 · " : "") + fleetSummary;
   }
 
+  var lastFleet = null;
+  function focusStopChanged() { followed = null; initialView = true; lastFleet = null; runCheck(); }
+  function focusFilterChanged() { if (lastFleet) renderBuses(lastFleet.buses, lastFleet.stations, lastFleet.stop); }
   function markFleetError() {
+    lastFleet = null;
     clearBusMarkers();
     fleetBounds = null;
     followed = null;
@@ -953,8 +962,11 @@
     return lat > 37 && lat < 38 && lng > 126 && lng < 128;
   }
 
-  function renderBuses(buses, stations) {
-    clearBusMarkers();
+  function renderBuses(buses, stations, stop) {
+    lastFleet = { buses: buses, stations: stations, stop: stop };
+    var approaching = MapFocus.approaching(buses, stations, stop);
+    buses = buses.filter(function (b) { return MapFocus.allows(b, stations, stop); });
+        clearBusMarkers();
     fleetBounds = null;
     var target = null, estimates = 0;
     el.tableBody.innerHTML = "";
@@ -962,8 +974,9 @@
       followed = null;
       fleetSummary = "표시할 차량이 없습니다";
       updateFleetStatus();
-      el.tableBody.innerHTML = '<tr><td colspan="5" class="note">현재 운행 중인 343번 버스가 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
-      return;
+      el.tableBody.innerHTML = '<tr><td colspan="5" class="note">선택한 방향에 표시할 차량이 없습니다 (운행 시간 외일 수 있습니다).</td></tr>';
+      if (initialView && MapFocus.fit(map, maps, [], stations, stop)) initialView = false;
+            return;
     }
     var turnaroundSeq = stations.turnaroundSeq;
     var bounds = null;
@@ -995,13 +1008,14 @@
         var name = bus.plainNo || id || "343";
         var position = new maps.LatLng(lat, lng);
         if (followed && followed.id === id) target = position;
+        var near = approaching.indexOf(bus) !== -1;
         var marker = new maps.Marker({
           position: position,
           map: map,
           icon: {
             content: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + dir.color +
-              ';color:#fff;border-radius:12px;padding:2px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">' +
-              dir.arrow + ' ' + escapeHtml(name) + (estimated ? ' · 정류소 기준' : '') + '</div>',
+              ';color:#fff;border:' + (near ? '3px solid #fff' : '1px solid #fff') + ';border-radius:12px;padding:2px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">' +
+              dir.arrow + ' ' + escapeHtml(String(name).slice(-4)) + (estimated ? '~' : '') + '</div>',
             anchor: new maps.Point(20, 10)
           }
         });
@@ -1034,10 +1048,7 @@
       followed = null;
       fleetSummary += " · 추적 차량 위치 없음";
     }
-    if (initialView && bounds) {
-      map.fitBounds(bounds);
-      initialView = false;
-    }
+    if (initialView && MapFocus.fit(map, maps, buses, stations, stop)) initialView = false;
     updateFleetStatus();
   }
 
@@ -1099,11 +1110,14 @@
     setStatus(currentMode + " 모드 · 위치/도착 정보 조회 중...", "loading");
 
     renderRoutePath(serviceKey);
-    loadStationsForRoute(serviceKey)
+    Promise.all([loadStationsForRoute(serviceKey), MapFocus.waitLocation()])
       .catch(function (error) { markFleetError(); throw error; })
-      .then(function (stations) {
-        var stop = stations.boarding[mode];
-        var stopStation = stop;
+      .then(function (data) {
+      var stations = data[0], loc = data[1];
+      if (mode !== currentMode) return;
+      var stop = MapFocus.choose(stations, mode, loc, focusStopChanged, focusFilterChanged);
+      MapFocus.busy(true);
+              var stopStation = stop;
         renderStopMarker(stopStation);
 
         return Promise.allSettled([
@@ -1111,11 +1125,11 @@
           loadBusPositions(serviceKey)
         ]).then(function (results) {
           if (mode !== currentMode) return;
-          if (results[1].status === "fulfilled") renderBuses(results[1].value, stations);
-          else markFleetError();
+          if (results[1].status === "fulfilled") renderBuses(results[1].value, stations, stop);
+          else { markFleetError(); if (initialView && MapFocus.fit(map, maps, [], stations, stop)) initialView = false; }
           if (results[0].status === "rejected") throw results[0].reason;
           var arrival = results[0].value;
-          var origin = mode === "출근" ? homeLoc : workLoc;
+          var origin = loc || (mode === "출근" ? homeLoc : workLoc);
           var walkMin;
           if (settings.walkMode === "manual" || !origin || !stopStation) {
             walkMin = settings.manualWalkMin;
@@ -1137,6 +1151,7 @@
       })
       .finally(function () {
         el.checkNowBtn.disabled = false;
+        MapFocus.busy(false);
         if (mode !== currentMode) runCheck();
       });
   }
