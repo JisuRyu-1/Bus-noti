@@ -34,3 +34,12 @@ for (const change of [{rtDist:40}, {rtDist:9000}, {vehId:"B"}, {dataTm:vehicle.d
   {dataTm:"20261231081000"}, {rtDist:null,gpsY:null}]) {
   assert.equal(speed({rtDist:400, ...change}), "측정 중");
 }
+
+const west = {lat:37.5,lng:127}, east = {lat:37.5,lng:127.01};
+const road = [west, east];
+const stops = {bySeq:{1:west,2:east,3:west},turnaroundSeq:1};
+assert.equal(f.heading({sectOrd:1}, stops, west, road), 90);
+assert.equal(f.heading({sectOrd:2}, stops, east, road), 270);
+assert.equal(f.heading({sectOrd:1}, stops, west, road.slice().reverse()), 90);
+assert.equal(f.heading({sectOrd:1, motion:east}, stops, west, null), 270);
+assert.equal(f.heading({sectOrd:1}, stops, west, [west,{lat:37.508,lng:127.01}]), 45);

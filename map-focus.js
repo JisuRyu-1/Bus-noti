@@ -18,15 +18,21 @@ MapFocus.measureSpeeds = function (buses, previous) {
         if (!id || !Number.isFinite(time)) return;
         var old = previous.get(id);
         if (old && time <= old.time) {
+            bus.motion = old.motion;
             next.set(id, old);
             if (!stopped && time === old.time) bus.speedLabel = old.speed || "측정 중";
             return;
         }
         var sample = { time: time, distance: distance, point: point };
         next.set(id, sample);
-        if (!old || stopped) return;
+        if (!old) return;
         var seconds = time - old.time;
         if (seconds < 5 || seconds > 180) return;
+        if (MapFocus.valid(old.point) && MapFocus.valid(point)) {
+            var moved = MapFocus.distance(old.point, point);
+            if (moved >= 12 && moved / seconds < 34) sample.motion = bus.motion = old.point;
+        }
+        if (stopped) return;
         var meters = distance - old.distance;
         // Never substitute the nearest station for a missing vehicle coordinate.
         if ((!Number.isFinite(meters) || meters === 0) && MapFocus.valid(point) && MapFocus.valid(old.point)) {
@@ -118,4 +124,37 @@ MapFocus.waitLocation = function () {
     var deadline = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 8000); });
     return MapFocus.waitPromise = Promise.race([MapFocus.locate(), deadline]);
 
+};
+
+// Orient the nearest road segment using travel order, even on shared two-way roads.
+MapFocus.heading = function (bus, stations, point, path) {
+    var seq = Number(bus.sectOrd);
+    var start = bus.motion || stations.bySeq[seq];
+    var end = bus.motion ? point : stations.bySeq[seq + 1];
+    if (!MapFocus.valid(end)) {
+        start = stations.bySeq[seq - 1];
+        end = stations.bySeq[seq];
+    }
+    if (!MapFocus.valid(start) || !MapFocus.valid(end) || MapFocus.distance(start, end) < 1) {
+        return MapFocus.side(seq, stations.turnaroundSeq) === 2 ? 180 : 0;
+    }
+    var scale = Math.cos(point.lat * Math.PI / 180);
+    var east = (end.lng - start.lng) * scale, north = end.lat - start.lat;
+    var angle = Math.atan2(east, north), best = 60;
+    for (var i = 1; path && i < path.length; i++) {
+        var a = path[i - 1], b = path[i];
+        var dx = (b.lng - a.lng) * scale, dy = b.lat - a.lat;
+        var len2 = dx * dx + dy * dy;
+        if (len2 < 1e-10) continue;
+        var x = (point.lng - a.lng) * scale, y = point.lat - a.lat;
+        var t = Math.max(0, Math.min(1, (x * dx + y * dy) / len2));
+        var distance = 111320 * Math.hypot(x - t * dx, y - t * dy);
+        var dot = dx * east + dy * north;
+        var alignment = Math.abs(dot) / Math.sqrt(len2 * (east * east + north * north));
+        var score = distance + 15 * (1 - alignment);
+        if (alignment < 0.2 || score >= best) continue;
+        best = score;
+        angle = dot < 0 ? Math.atan2(-dx, -dy) : Math.atan2(dx, dy);
+    }
+    return (Math.round(angle * 180 / Math.PI) + 360) % 360;
 };

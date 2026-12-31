@@ -16,7 +16,7 @@ const html = fs.readFileSync(path.join(__dirname, "bus343.html"), "utf8")
 const origin = "https://bus.test";
 const stations = ["24411", "11111", "23244", "22222"].map((arsId, i) => ({
   station: String(101 + i), stationNm: "Stop" + i, arsId, seq: i + 1,
-  gpsY: 37.50 + i * 0.005, gpsX: 127.1, transYn: i === 1 ? "Y" : "N"
+  gpsY: 37.50 + Math.min(i, 3 - i) * 0.005, gpsX: 127.1, transYn: i === 1 ? "Y" : "N"
 }));
 
 for (const allowed of [true, false]) {
@@ -150,7 +150,9 @@ for (const allowed of [true, false]) {
     const choices = () => stop.locator("option").evaluateAll(items => items.map(item => item.value));
     assert.deepEqual(await choices(), ["1","2"]);
     assert.match(await text("busTable"), /⬆️.*압구정역 방향/);
-    assert.match(await text("osm"), /⬆️ 36 km\/h/);
+    assert.equal(await page.textContent(".fleet-marker .speed"), "⬆️ 36 km/h");
+    assert.equal(await page.textContent(".fleet-marker .route-no"), "343");
+    assert.equal(await page.getAttribute(".fleet-marker svg g", "transform"), "rotate(0 30 30)");
     assert.match(await text("busTable"), /36 km\/h/);
     assert.doesNotMatch(await text("busTable"), /BUS1/);
     assert.equal(await page.locator(".fleet-marker svg").count(), 1);
@@ -159,7 +161,8 @@ for (const allowed of [true, false]) {
     await done("3", () => page.click("#toggleModeBtn"));
     assert.deepEqual(await choices(), ["3","4"]);
     assert.match(await text("busTable"), /⬇️.*복정역 방향/);
-    assert.match(await text("osm"), /⬇️ 정차/);
+    assert.equal(await page.textContent(".fleet-marker .speed"), "⬇️ 정차");
+    assert.equal(await page.getAttribute(".fleet-marker svg g", "transform"), "rotate(180 30 30)");
     assert.equal(await stop.inputValue(), "3");
     assert.match(await text("modeTitle"), /위례신안인스빌 방향/);
     await done("4", () => stop.selectOption("4"));

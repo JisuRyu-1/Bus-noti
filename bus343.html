@@ -143,13 +143,20 @@
   .metric .value { font-size: 22px; font-weight: 700; }
   .metric .label { font-size: 12px; color: var(--muted); }
   .fleet-marker {
-    display:flex; align-items:center; justify-content:center; gap:4px;
-    width:112px; height:32px; box-sizing:border-box; border:1px solid white;
-    border-radius:12px; color:white; font:700 12px/1 system-ui,sans-serif;
-    white-space:nowrap; box-shadow:0 2px 5px #0f172a55;
+    position:relative; width:60px; height:60px; cursor:pointer;
+    font:800 12px/1 system-ui,sans-serif; text-align:center;
   }
-  .fleet-marker.near { border-width:3px; box-shadow:0 0 0 1px #0f172a66,0 2px 6px #0f172a55; }
-  .fleet-marker svg { width:18px; height:20px; flex:none; }
+  .fleet-marker svg { width:60px; height:60px; display:block; filter:drop-shadow(0 2px 2px #06183966); }
+  .fleet-marker.near .shell { stroke-width:3; }
+  .fleet-marker .route-no {
+    position:absolute; inset:0; display:grid; place-items:center; color:white;
+    font-size:13px; letter-spacing:-.4px; text-shadow:0 1px 2px #001939;
+  }
+  .fleet-marker .speed {
+    position:absolute; top:59px; left:50%; transform:translateX(-50%);
+    background:white; color:#142640; white-space:nowrap; border-radius:9px;
+    padding:4px 7px; box-shadow:0 1px 5px #081c4240; font-size:11px;
+  }
   #busTable td:first-child { white-space:nowrap; }
 </style>
 <link rel="stylesheet" href="leaflet/dist/leaflet.css">
@@ -352,7 +359,7 @@
     <div id="osm" hidden aria-label="343번 버스 노선 지도"></div>
     <div id="map" role="region" aria-label="343번 버스 노선 지도"></div>
     <p class="note" id="routePathNote" role="status" hidden></p>
-    <p class="note">속도는 최근 구간의 추정 평균입니다. 위치 정보가 부족하면 ‘측정 중’, 정류장에 도착하면 ‘정차’로 표시합니다. 굵은 테두리는 접근 차량 최대 3대, ‘~’는 정류소 기준 위치입니다. 마커를 누르면 차량번호를 확인하고 해당 차량을 추적할 수 있습니다.</p>
+    <p class="note">버스 앞유리는 예상 진행 방향을 가리킵니다. 속도 옆 ⬆️는 압구정역 방면, ⬇️는 복정역 방면입니다. 속도는 최근 구간의 추정 평균입니다. 위치 정보가 부족하면 ‘측정 중’, 정류장에 도착하면 ‘정차’로 표시합니다. 굵은 테두리는 접근 차량 최대 3대, ‘~’는 정류소 기준 위치입니다. 마커를 누르면 차량번호를 확인하고 해당 차량을 추적할 수 있습니다.</p>
 
     <table id="busTable">
       <caption id="table-heading">현재 운행 중인 343번 버스</caption>
@@ -904,9 +911,11 @@
         if (!(lat > 37 && lat < 38 && lng > 126 && lng < 128)) throw new Error("343번 경로 좌표 오류");
         return new maps.LatLng(lat, lng);
       });
+      layer.points = points.map(function (p) { return { lat:Number(p.gpsY), lng:Number(p.gpsX) }; });
       layer.line = new maps.Polyline({
         map: map, path: path, strokeColor: "#1a56db", strokeWeight: 3, strokeOpacity: 0.6
       });
+      focusFilterChanged();
     }).catch(function () {
       if (routeLayer !== layer) return;
       routeLayer = null;
@@ -1034,18 +1043,23 @@
         var position = new maps.LatLng(lat, lng);
         if (followed && followed.id === id) target = position;
         var near = approaching.indexOf(bus) !== -1;
+        var angle = MapFocus.heading(bus, stations, {lat:lat, lng:lng}, routeLayer && routeLayer.points);
         var marker = new maps.Marker({
           position: position,
           map: map,
           icon: {
-            content: '<div class="fleet-marker' + (near ? ' near' : '') + '" style="background:' + dir.color + '">' +
-              '<svg viewBox="0 0 20 22" aria-hidden="true" fill="white">' +
-              '<rect x="2" y="1" width="16" height="18" rx="4"/><path d="M4 17h3v4H4zm9 0h3v4h-3z"/>' +
-              '<g fill="' + dir.color + '"><rect x="7" y="2.5" width="6" height="1.5" rx=".75"/>' +
-              '<rect x="4" y="5" width="12" height="7" rx="1.5"/><circle cx="6" cy="15.5" r="1.4"/>' +
-              '<circle cx="14" cy="15.5" r="1.4"/></g></svg>' +
-              '<span>' + dir.arrow + '</span> ' + escapeHtml(bus.speedLabel) + (estimated ? '~' : '') + '</div>',
-            anchor: new maps.Point(56, 16)
+            content: '<div class="fleet-marker' + (near ? ' near' : '') + '" aria-label="' + dir.label + ' ' + escapeHtml(bus.speedLabel) + '">' +
+              '<svg viewBox="0 0 60 60" aria-hidden="true"><g transform="rotate(' + angle + ' 30 30)">' +
+              '<rect class="shell" x="16" y="5" width="28" height="51" rx="7" fill="' + dir.color + '" stroke="white" stroke-width="1.4"/>' +
+              '<path d="M20 16V12Q20 9 23 9H37Q40 9 40 12V16Q30 13 20 16Z" fill="#102541"/>' +
+              '<path d="M22 12H38" stroke="#8fd5ff" stroke-width="1.7" stroke-linecap="round"/>' +
+              '<path d="M26 22L30 18L34 22" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round"/>' +
+              '<path d="M18 19V41M42 19V41" stroke="#142741" stroke-width="2" stroke-linecap="round"/>' +
+              '<rect x="22" y="41" width="16" height="6" rx="2" fill="#fff" opacity=".3"/>' +
+              '<path d="M20 52h5m10 0h5" stroke="#ffad95" stroke-width="3" stroke-linecap="round"/>' +
+              '</g></svg><span class="route-no">343</span><span class="speed">' +
+              dir.arrow + " " + escapeHtml(bus.speedLabel) + (estimated ? '~' : '') + '</span></div>',
+            anchor: new maps.Point(30, 30)
           }
         });
         var infoWindow = new maps.InfoWindow({
