@@ -1,3 +1,4 @@
+from time import monotonic
 from http.server import BaseHTTPRequestHandler
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -27,11 +28,15 @@ class handler(BaseHTTPRequestHandler):
                 if not value.isascii() or not value.isdecimal():
                     return self.send_error(400)
                 params[name] = value
+        started = monotonic()
         try:
             response = urlopen("http://ws.bus.go.kr/api/rest" + endpoint + "?" + urlencode(params), timeout=8)
         except HTTPError as error:
+            print(f"seoul_bus upstream_http_error endpoint={endpoint} status={error.code} elapsed_ms={round((monotonic() - started) * 1000)}", flush=True)
             response = error
-        except (URLError, TimeoutError):
+        except (URLError, TimeoutError) as error:
+            reason = getattr(error, "reason", error)
+            print(f"seoul_bus upstream_error endpoint={endpoint} error={type(error).__name__} reason={type(reason).__name__} errno={getattr(reason, 'errno', None)} elapsed_ms={round((monotonic() - started) * 1000)}", flush=True)
             return self.send_error(502)
         with response:
             body = response.read()
