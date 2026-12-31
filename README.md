@@ -14,3 +14,15 @@ Scriptable에서는 `bus343-widget.js`의 `CONFIG.serviceKey`를 입력하세요
 ## iPhone에서 열기
 
 Vercel에 배포된 주소를 Safari에서 열고 서울시 버스 API 서비스키를 입력하세요. 네이버 지도를 사용할 경우 네이버 클라우드 Maps의 Web 서비스 URL에 Vercel 도메인을 등록해야 합니다. 기본 버스 조회는 Vercel 함수가 처리합니다.
+
+## 로컬 회귀 테스트
+
+프로젝트 루트에서 Windows PowerShell로 실행합니다. 기존 Chrome, Node.js, 임시 폴더의 playwright-core, Python을 사용합니다. 브라우저 테스트는 서울 API와 위치를 모의 처리하며 실제 인증키를 사용하지 않습니다.
+
+브라우저 테스트만 다시 실행하려면 아래에서 NODE_PATH 설정 후 `node --test dashboard.test.js`를 실행합니다. 위치 허용과 거부 각각에서 이전 응답을 최신 조회 완료 후 전달하고, 이전 조회가 종료된 뒤에도 선택과 안내가 유지되는지 확인합니다.
+
+```powershell
+$env:NODE_PATH="$env:TEMP\bus-noti-tests\node_modules"
+node --test dashboard.test.js map-focus.test.js
+python -B -m unittest test_proxy
+```

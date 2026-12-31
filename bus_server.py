@@ -1,5 +1,6 @@
+from http.client import HTTPException
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -27,15 +28,19 @@ class BusHandler(SimpleHTTPRequestHandler):
             response = urlopen(upstream, timeout=10)
         except HTTPError as error:
             response = error
-        except (URLError, TimeoutError):
-            return self.send_error(502, "Seoul bus API connection failed")
-        with response:
-            body = response.read()
-            self.send_response(response.code)
-            self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+        except (OSError, HTTPException) as error:
+            reason = getattr(error, "reason", error)
+            return self.send_error(504 if isinstance(reason, TimeoutError) else 502)
+        try:
+            with response:
+                body = response.read()
+        except (OSError, HTTPException) as error:
+            return self.send_error(504 if isinstance(error, TimeoutError) else 502)
+        self.send_response(response.code)
+        self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
 
 if __name__ == "__main__":

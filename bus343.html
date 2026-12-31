@@ -126,6 +126,7 @@
   .banner[data-level="red"] { background: var(--error-bg); border-color: var(--error-border); color: var(--error-text); }
   .banner-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
   .banner-sub { font-size: 14px; margin: 0; }
+  [hidden] { display: none !important; }
   .metrics {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -324,6 +325,7 @@
       <p class="banner-sub" id="bannerSub">-</p>
     </div>
 
+    <div class="note" id="updatedAt" hidden></div>
     <div class="metrics" id="metrics" hidden>
       <div class="metric"><div class="value" id="metricEta">-</div><div class="label">다음 버스</div></div>
       <div class="metric"><div class="value" id="metricWalk">-</div><div class="label">🚶 도보</div></div>
@@ -497,15 +499,29 @@
     return proxy === "/seoul-api" ? proxy + path + "?resultType=json&" + qs : proxy + encodeURIComponent(target);
   }
 
-  function fetchJson(url) {
+  async function fetchJson(url, signal) {
     var options = url.indexOf("/seoul-api/") === 0 && location.protocol === "https:"
-      ? { headers: { "X-Seoul-Service-Key": getServiceKey() } } : undefined;
-    return fetch(url, options).then(function (res) {
+      ? { headers: { "X-Seoul-Service-Key": getServiceKey() } } : {};
+    var controller = new AbortController();
+    function abort() { controller.abort(); }
+    if (signal) signal.addEventListener("abort", abort);
+    var timer = setTimeout(abort, 13000);
+    try {
+      var res = await fetch(url, { ...options, signal: controller.signal, cache: "no-store" });
       if (res.status === 401) throw new Error("서울시 버스 API 인증 실패 (HTTP 401). 인증키와 활용신청 승인을 확인해주세요.");
-      if (res.status === 502) throw new Error("서울시 버스 API 연결 실패 (HTTP 502)");
+      if (res.status === 502) throw new Error("서울 버스 API와 중계 서버 간 연결 또는 응답 오류 (HTTP 502)");
+      if (res.status === 504) throw new Error("서울 버스 API 응답 시간 초과 (HTTP 504)");
       if (!res.ok) throw new Error("네트워크 오류 (HTTP " + res.status + ")");
-      return res.json();
-    });
+      return await res.json();
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error("응답 시간 초과");
+      if (error instanceof SyntaxError) throw new Error("서울 버스 API 응답 형식 오류");
+      if (error instanceof TypeError) throw new Error("네트워크 연결 실패");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", abort);
+    }
   }
 
   function extractItems(data) {
@@ -900,16 +916,16 @@
     });
   }
 
-  function loadBusPositions(serviceKey) {
+  function loadBusPositions(serviceKey, signal) {
     var url = apiUrl("/buspos/getBusPosByRtid", { serviceKey: serviceKey, busRouteId: ROUTE_ID });
-    return fetchJson(url).then(function (data) { return extractItems(data); });
+    return fetchJson(url, signal).then(extractItems);
   }
 
-  function loadArrival(serviceKey, stop) {
+  function loadArrival(serviceKey, stop, signal) {
     var url = apiUrl("/arrive/getArrInfoByRoute", {
       serviceKey: serviceKey, stId: stop.stationId, busRouteId: ROUTE_ID, ord: stop.stationSeq
     });
-    return fetchJson(url).then(function (data) {
+    return fetchJson(url, signal).then(function (data) {
       var item = extractItems(data)[0];
       if (!item) return null;
       var message = String(item.arrmsg1 || "");
@@ -949,12 +965,12 @@
   var lastFleet = null;
   function focusStopChanged() { followed = null; initialView = true; lastFleet = null; runCheck(); }
   function focusFilterChanged() { if (lastFleet) renderBuses(lastFleet.buses, lastFleet.stations, lastFleet.stop); }
-  function markFleetError() {
+  function resetFleet(message) {
     lastFleet = null;
     clearBusMarkers();
     fleetBounds = null;
-    followed = null;
-    fleetSummary = "위치 조회 실패";
+    el.tableBody.replaceChildren();
+    fleetSummary = message;
     updateFleetStatus();
   }
 
@@ -1097,70 +1113,102 @@
     });
   }
 
-  function runCheck() {
-    if (el.checkNowBtn.disabled) return;
-    if (!map) { setStatus("먼저 1번에서 네이버 지도를 불러와주세요.", "error"); return; }
-    var serviceKey = getServiceKey();
-    if (!serviceKey) { setStatus("먼저 2번에서 서울시 버스 API 서비스키를 입력해주세요.", "error"); return; }
+  var activeCheck = null;
+  var updatedAt = document.getElementById("updatedAt");
 
-    refreshCurrentMode();
-    var mode = currentMode;
-
-    el.checkNowBtn.disabled = true;
-    setStatus(currentMode + " 모드 · 위치/도착 정보 조회 중...", "loading");
-
-    renderRoutePath(serviceKey);
-    Promise.all([loadStationsForRoute(serviceKey), MapFocus.waitLocation()])
-      .catch(function (error) { markFleetError(); throw error; })
-      .then(function (data) {
-      var stations = data[0], loc = data[1];
-      if (mode !== currentMode) return;
-      var stop = MapFocus.choose(stations, mode, loc, focusStopChanged, focusFilterChanged);
-      MapFocus.busy(true);
-              var stopStation = stop;
-        renderStopMarker(stopStation);
-
-        return Promise.allSettled([
-          loadArrival(serviceKey, stop),
-          loadBusPositions(serviceKey)
-        ]).then(function (results) {
-          if (mode !== currentMode) return;
-          if (results[1].status === "fulfilled") renderBuses(results[1].value, stations, stop);
-          else { markFleetError(); if (initialView && MapFocus.fit(map, maps, [], stations, stop)) initialView = false; }
-          if (results[0].status === "rejected") throw results[0].reason;
-          var arrival = results[0].value;
-          var origin = loc || (mode === "출근" ? homeLoc : workLoc);
-          var walkMin;
-          if (settings.walkMode === "manual" || !origin || !stopStation) {
-            walkMin = settings.manualWalkMin;
-          } else {
-            var meters = haversineMeters(origin.lat, origin.lng, stopStation.lat, stopStation.lng) * WALK_DETOUR_FACTOR;
-            walkMin = meters / settings.walkSpeedMpm;
-          }
-
-          renderDashboard(arrival, walkMin, stop);
-          if (results[1].status === "rejected") throw results[1].reason;
-
-          var now = new Date();
-          setStatus("마지막 업데이트: " + now.toLocaleTimeString("ko-KR") + " · " + currentMode + " 모드", "ok");
-        });
-      })
-      .catch(function (err) {
-        console.error(err);
-        setStatus("오류: " + (err && err.message ? err.message : "정보를 가져오지 못했습니다.") + " (서비스키, 네트워크 상태를 확인해주세요)", "error");
-      })
-      .finally(function () {
-        el.checkNowBtn.disabled = false;
-        MapFocus.busy(false);
-        if (mode !== currentMode) runCheck();
-      });
+  function resetDashboard() {
+    el.banner.hidden = el.metrics.hidden = updatedAt.hidden = true;
+    el.bannerTitle.textContent = el.bannerSub.textContent = updatedAt.textContent = "";
+    [el.metricEta, el.metricWalk, el.metricBuffer, el.metricRemain, el.metricStops]
+      .forEach(function (metric) { metric.textContent = "-"; });
   }
 
+  async function runCheck() {
+    if (activeCheck) activeCheck.abort();
+    var check = activeCheck = new AbortController();
+    var mode = refreshCurrentMode();
+    var serviceKey = getServiceKey();
+    resetDashboard();
+    resetFleet("차량 위치 조회 대기 중");
+    renderStopMarker(null);
+    if (MapFocus.mode !== mode) {
+      followed = null;
+      initialView = true;
+      if (MapFocus.select) MapFocus.select.disabled = true;
+    }
+    el.checkNowBtn.disabled = true;
+    el.checkNowBtn.textContent = "조회 중…";
+    setStatus(mode + " · 정류장과 현재 위치 확인 중…", "loading");
+    try {
+      if (!map) throw new Error("지도를 먼저 불러와 주세요.");
+      if (!serviceKey) throw new Error("서울 버스 API 서비스키를 입력해 주세요.");
+      renderRoutePath(serviceKey);
+      var [stations, loc] = await Promise.all([loadStationsForRoute(serviceKey), MapFocus.waitLocation()]);
+      if (activeCheck !== check) return;
+      var stop = MapFocus.choose(stations, mode, loc, focusStopChanged, focusFilterChanged);
+      MapFocus.select.disabled = false;
+      renderStopMarker(stop);
+      var label = mode + " · " + stop.stationName + " (" + stop.arsId + ")";
+      setStatus(label + " · 도착 정보 조회 중…", "loading");
+      fleetSummary = "차량 위치 조회 중…";
+      updateFleetStatus();
+
+      var errors = [];
+      async function refreshArrival() {
+        try {
+          var arrival = await loadArrival(serviceKey, stop, check.signal);
+          if (activeCheck !== check) return;
+          var origin = loc || (mode === "출근" ? homeLoc : workLoc);
+          var walkMin = settings.walkMode === "manual" || !origin ? settings.manualWalkMin :
+            haversineMeters(origin.lat, origin.lng, stop.lat, stop.lng) * WALK_DETOUR_FACTOR / settings.walkSpeedMpm;
+          renderDashboard(arrival, walkMin, stop);
+          updatedAt.textContent = label + " · 도착 정보 갱신 " + new Date().toLocaleTimeString("ko-KR");
+          updatedAt.hidden = false;
+          setStatus(label + " · 도착 정보 조회 완료", "ok");
+        } catch (error) {
+          if (activeCheck !== check) return;
+          resetDashboard();
+          errors.push("도착 정보 조회 실패 · " + error.message);
+          setStatus(label + " · " + errors[errors.length - 1], "error");
+        }
+      }
+      async function refreshFleet() {
+        try {
+          var buses = await loadBusPositions(serviceKey, check.signal);
+          if (activeCheck !== check) return;
+          renderBuses(buses, stations, stop);
+        } catch (error) {
+          if (activeCheck !== check) return;
+          followed = null;
+          var message = "차량 위치 조회 실패 · " + error.message;
+          resetFleet(message);
+          errors.push(message);
+          if (initialView && MapFocus.fit(map, maps, [], stations, stop)) initialView = false;
+        }
+      }
+      await Promise.all([refreshArrival(), refreshFleet()]);
+      if (activeCheck !== check) return;
+      if (errors.length) {
+        setStatus(label + " · " + errors.join(" / ") + " · 잠시 후 다시 시도해 주세요.", "error");
+      }
+    } catch (error) {
+      if (activeCheck !== check) return;
+      resetDashboard();
+      resetFleet("차량 위치 조회 불가");
+      setStatus(mode + " · 조회 실패 · " + error.message + " · 다시 시도해 주세요.", "error");
+    } finally {
+      if (activeCheck === check) {
+        activeCheck = null;
+        el.checkNowBtn.disabled = false;
+        el.checkNowBtn.textContent = el.status.dataset.state === "error" ? "다시 시도" : "지금 확인하기";
+      }
+    }
+  }
   el.checkNowBtn.addEventListener("click", runCheck);
 
   function restartAutoRefresh() {
     if (refreshTimer) clearInterval(refreshTimer);
-    refreshTimer = setInterval(runCheck, settings.refreshSec * 1000);
+    refreshTimer = setInterval(function () { if (!activeCheck) runCheck(); }, settings.refreshSec * 1000);
   }
 
   function maybeAutoStart() {
