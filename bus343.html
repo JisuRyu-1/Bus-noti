@@ -957,13 +957,13 @@
 
   function classifyDirection(bus, turnaroundSeq) {
     if (turnaroundSeq == null || !bus.sectOrd) {
-      return { color: "#4b5563", arrow: "?", badgeStyle: "background:#e5e7eb;color:#374151;", label: "방향 불명" };
+      return { color: "#466889", arrow: "?", badgeStyle: "background:#e5e7eb;color:#374151;", label: "방향 불명" };
     }
     var seq = Number(bus.sectOrd);
     if (seq <= turnaroundSeq) {
-      return { color: "#1a56db", arrow: "⬆️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "⬆️ 삼성역 경유 · 압구정역 방향" };
+      return { color: "#0068B7", arrow: "⬆️", badgeStyle: "background:#e0f2fe;color:#005A9E;", label: "⬆️ 삼성역 경유 · 압구정역 방향" };
     }
-    return { color: "#ea580c", arrow: "⬇️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬇️ 위례신안인스빌 경유 · 복정역 방향" };
+    return { color: "#16428A", arrow: "⬇️", badgeStyle: "background:#e3ebff;color:#16428A;", label: "⬇️ 위례신안인스빌 경유 · 복정역 방향" };
   }
 
   var fleetStatus = document.getElementById("fleetStatus");
