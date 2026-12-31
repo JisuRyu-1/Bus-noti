@@ -11,6 +11,7 @@ class handler(BaseHTTPRequestHandler):
         endpoint = path.path.removeprefix("/seoul-api") if path.path.startswith("/seoul-api/") else query.get("endpoint", [""])[0]
         endpoints = {
             "/busRouteInfo/getStaionByRoute",
+            "/busRouteInfo/getRoutePath",
             "/arrive/getArrInfoByRoute",
             "/buspos/getBusPosByRtid",
         }

@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 class BusHandler(SimpleHTTPRequestHandler):
     endpoints = {
         "/busRouteInfo/getStaionByRoute",
+        "/busRouteInfo/getRoutePath",
         "/arrive/getArrInfoByRoute",
         "/buspos/getBusPosByRtid",
     }
