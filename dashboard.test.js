@@ -153,6 +153,23 @@ for (const allowed of [true, false]) {
     assert.equal(await page.textContent(".fleet-marker .speed"), "⬆️ 36 km/h");
     assert.equal(await page.textContent(".fleet-marker .route-no"), "343");
     assert.equal(await page.getAttribute(".fleet-marker svg g", "transform"), "rotate(0 30 30)");
+    const checkBeam = async south => {
+      const beam = await page.locator(".fleet-marker").evaluate(marker => {
+        const style = getComputedStyle(marker, "::before");
+        return {
+          direction: new DOMMatrix(style.transform).d,
+          background: style.backgroundImage, shape: style.clipPath, events: style.pointerEvents,
+          labelAbove: marker.querySelector(".speed").getBoundingClientRect().bottom <=
+            marker.getBoundingClientRect().top + 2
+        };
+      });
+      assert.equal(beam.direction, south ? -1 : 1);
+      assert.match(beam.background, /linear-gradient/);
+      assert.match(beam.shape, /polygon/);
+      assert.equal(beam.events, "none");
+      assert.equal(beam.labelAbove, south);
+    };
+    await checkBeam(false);
     assert.match(await text("busTable"), /36 km\/h/);
     assert.doesNotMatch(await text("busTable"), /BUS1/);
     assert.equal(await page.locator(".fleet-marker svg").count(), 1);
@@ -163,6 +180,7 @@ for (const allowed of [true, false]) {
     assert.match(await text("busTable"), /⬇️.*복정역 방향/);
     assert.equal(await page.textContent(".fleet-marker .speed"), "⬇️ 정차");
     assert.equal(await page.getAttribute(".fleet-marker svg g", "transform"), "rotate(180 30 30)");
+    await checkBeam(true);
     assert.equal(await stop.inputValue(), "3");
     assert.match(await text("modeTitle"), /위례신안인스빌 방향/);
     await done("4", () => stop.selectOption("4"));
