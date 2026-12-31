@@ -151,7 +151,9 @@ for (const allowed of [true, false]) {
     assert.deepEqual(await choices(), ["1","2"]);
     assert.match(await text("busTable"), /⬆️.*압구정역 방향/);
     assert.equal(await page.textContent(".fleet-marker .speed"), "⬆️ 36 km/h");
-    assert.equal(await page.textContent(".fleet-marker .route-no"), "343");
+    assert.doesNotMatch(await page.textContent(".fleet-marker"), /343/);
+    assert.equal((await page.locator(".fleet-marker svg").boundingBox()).width, 48);
+    assert.equal((await page.locator(".fleet-marker").boundingBox()).width, 60);
     assert.equal(await page.getAttribute(".fleet-marker svg g", "transform"), "rotate(0 30 30)");
     const checkBeam = async south => {
       const beam = await page.locator(".fleet-marker").evaluate(marker => {
@@ -160,7 +162,7 @@ for (const allowed of [true, false]) {
           direction: new DOMMatrix(style.transform).d,
           background: style.backgroundImage, shape: style.clipPath, events: style.pointerEvents,
           labelAbove: marker.querySelector(".speed").getBoundingClientRect().bottom <=
-            marker.getBoundingClientRect().top + 2
+            marker.querySelector("svg").getBoundingClientRect().top + 2
         };
       });
       assert.equal(beam.direction, south ? -1 : 1);

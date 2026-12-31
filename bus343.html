@@ -148,20 +148,16 @@
   }
   .fleet-marker::before {
     content:""; position:absolute; pointer-events:none;
-    width:66px; height:54px; left:-3px; bottom:54px;
-    transform-origin:50% 78px; transform:rotate(var(--heading));
+    width:54px; height:44px; left:3px; bottom:49px;
+    transform-origin:50% 63px; transform:rotate(var(--heading));
     clip-path:polygon(0 0,100% 0,68% 100%,32% 100%);
     background:linear-gradient(to top,#fff79a 0%,#ffd527df 14%,#ffcf1775 52%,#ffe45000 100%);
   }
-  .fleet-marker svg { width:60px; height:60px; display:block; filter:drop-shadow(0 2px 2px #06183966); }
-  .fleet-marker.south .speed { top:auto; bottom:59px; }
+  .fleet-marker svg { position:absolute; inset:6px; width:48px; height:48px; display:block; filter:drop-shadow(0 2px 2px #06183966); }
+  .fleet-marker.south .speed { top:auto; bottom:54px; }
   .fleet-marker.near .shell { stroke-width:3; }
-  .fleet-marker .route-no {
-    position:absolute; inset:0; display:grid; place-items:center; color:white;
-    font-size:13px; letter-spacing:-.4px; text-shadow:0 1px 2px #001939;
-  }
   .fleet-marker .speed {
-    position:absolute; top:59px; left:50%; transform:translateX(-50%);
+    position:absolute; top:54px; left:50%; transform:translateX(-50%);
     background:white; color:#142640; white-space:nowrap; border-radius:9px;
     padding:4px 7px; box-shadow:0 1px 5px #081c4240; font-size:11px;
   }
@@ -1067,7 +1063,7 @@
               '<path d="M18 19V41M42 19V41" stroke="#142741" stroke-width="2" stroke-linecap="round"/>' +
               '<rect x="22" y="41" width="16" height="6" rx="2" fill="#fff" opacity=".3"/>' +
               '<path d="M20 52h5m10 0h5" stroke="#ffad95" stroke-width="3" stroke-linecap="round"/>' +
-              '</g></svg><span class="route-no">343</span><span class="speed">' +
+              '</g></svg><span class="speed">' +
               dir.arrow + " " + escapeHtml(bus.speedLabel) + (estimated ? '~' : '') + '</span></div>',
             anchor: new maps.Point(30, 30)
           }
