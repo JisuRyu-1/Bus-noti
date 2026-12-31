@@ -9,7 +9,7 @@ const CONFIG = {
   // 서울시 API 도메인(ws.bus.go.kr)을 허용한 HTTPS 프록시가 있으면 입력하세요.
   proxyBase: "",
   bufferMin: 5,
-  toWork: { arsId: "24411", stationName: "중앙푸르지오", walkMin: 5 },
+  toWork: { arsId: "24411", stationName: "위례신안인스빌", walkMin: 5 },
   toHome: { arsId: "23244", stationName: "삼성역", walkMin: 5 }
 };
 
@@ -23,9 +23,9 @@ function currentMode() {
 
   const now = new Date();
   const m = now.getHours() * 60 + now.getMinutes();
-  if (m >= 360 && m < 660) return "toWork";   // 06:00–11:00
-  if (m >= 960 && m < 1320) return "toHome";  // 16:00–22:00
-  if (m >= 1320 || m < 360) return "toWork";  // 22:00–06:00: 다음 출근 대비
+  if (m >= 420 && m < 660) return "toWork";   // 07:00–11:00
+  if (m >= 960 && m < 1380) return "toHome";  // 16:00–23:00
+  if (m >= 1380 || m < 420) return "toWork";  // 23:00–07:00: 다음 출근 대비
   return "toHome";                            // 11:00–16:00: 다음 퇴근 대비
 }
 

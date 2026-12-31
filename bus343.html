@@ -257,7 +257,7 @@
       <span class="note" id="routeFindNote" role="status"></span>
     </div>
 
-    <p class="note">출근 · 중앙푸르지오(24411), 삼성역 방향<br>퇴근 · 삼성역(23244), 복정역 방향</p>
+    <p class="note">출근 · 위례신안인스빌.중앙푸르지오(24411) → 삼성역 방향<br>퇴근 · 삼성역(23244) → 위례신안인스빌 방향</p>
   </section>
 
   <section class="panel" aria-labelledby="location-heading">
@@ -300,7 +300,7 @@
     </div>
     <div class="checkbox-row" style="margin-bottom:10px;">
       <input type="checkbox" id="autoModeCheckbox" checked />
-      <label for="autoModeCheckbox" style="font-weight:400;">자동 모드 사용 (평일 06:00–11:00 출근 / 16:00–22:00 퇴근, 그 외 시간은 수동 모드 유지)</label>
+      <label for="autoModeCheckbox" style="font-weight:400;">자동 모드 사용 (매일 07:00–11:00 출근 / 16:00–23:00 퇴근, 그 외 시간은 수동 모드 유지)</label>
     </div>
     <div class="checkbox-row">
       <input type="checkbox" id="notifyCheckbox" />
@@ -842,8 +842,8 @@
   function computeAutoMode() {
     var now = new Date();
     var minutesOfDay = now.getHours() * 60 + now.getMinutes();
-    if (minutesOfDay >= 360 && minutesOfDay < 660) return "출근";
-    if (minutesOfDay >= 960 && minutesOfDay < 1320) return "퇴근";
+    if (minutesOfDay >= 420 && minutesOfDay < 660) return "출근";
+    if (minutesOfDay >= 960 && minutesOfDay < 1380) return "퇴근";
     return null;
   }
 
@@ -854,7 +854,7 @@
     } else {
       currentMode = manualMode;
     }
-    el.modeTitle.textContent = "🚌 343 Commute Assistant · " + currentMode;
+    el.modeTitle.textContent = "🚌 343 · " + currentMode + (currentMode === "출근" ? " · 삼성역 방향" : " · 위례신안인스빌 방향");
     return currentMode;
   }
   refreshCurrentMode();
@@ -943,9 +943,9 @@
     }
     var seq = Number(bus.sectOrd);
     if (seq <= turnaroundSeq) {
-      return { color: "#1a56db", arrow: "➡️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "➡️ 압구정역 방향" };
+      return { color: "#1a56db", arrow: "➡️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "➡️ 삼성역 경유 · 압구정역 방향" };
     }
-    return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 복정역 방향" };
+    return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 위례신안인스빌 경유 · 복정역 방향" };
   }
 
   var fleetStatus = document.getElementById("fleetStatus");

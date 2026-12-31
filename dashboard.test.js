@@ -14,9 +14,9 @@ const html = fs.readFileSync(path.join(__dirname, "bus343.html"), "utf8")
     }
     async function trackedRunCheck() {`);
 const origin = "https://bus.test";
-const stations = ["24411", "11111", "23244"].map((arsId, i) => ({
+const stations = ["24411", "11111", "23244", "22222"].map((arsId, i) => ({
   station: String(101 + i), stationNm: "Stop" + i, arsId, seq: i + 1,
-  gpsY: 37.50 + i * 0.01, gpsX: 127.1, transYn: i === 1 ? "Y" : "N"
+  gpsY: 37.50 + i * 0.005, gpsX: 127.1, transYn: i === 1 ? "Y" : "N"
 }));
 
 for (const allowed of [true, false]) {
@@ -25,7 +25,7 @@ for (const allowed of [true, false]) {
     t.after(() => browser.close());
     const page = await browser.newPage({
       permissions: allowed ? ["geolocation"] : [],
-      geolocation: { latitude: 37.51, longitude: 127.1, accuracy: 10 }
+      geolocation: { latitude: 37.505, longitude: 127.1, accuracy: 10 }
     });
     page.setDefaultTimeout(4000);
     const faults = [];
@@ -61,11 +61,11 @@ for (const allowed of [true, false]) {
       }
       if (url.pathname.includes("/buspos/")) {
         if (fleetError) return route.fulfill({status:502});
-        itemList = [{sectOrd:1, plainNo:"BUS343", gpsY:37.50, gpsX:127.1}];
+        itemList = [1, 3].map(sectOrd => ({sectOrd, plainNo:"BUS"+sectOrd, gpsY:37.50, gpsX:127.1}));
       }
       return route.fulfill({json:{msgHeader:{headerCd:0},msgBody:{itemList}}});
     });
-    const first = allowed ? "2" : "1", other = allowed ? "1" : "2";
+    const first = "1", other = "2";
     async function done(ord, action) {
       const index = await page.evaluate(() => window.checks?.length || 0);
       const [arrival, fleet] = await Promise.all([
@@ -85,7 +85,7 @@ for (const allowed of [true, false]) {
     }
     assert.equal(await page.evaluate(async () =>
       (await navigator.permissions.query({name:"geolocation"})).state), allowed ? "granted" : "denied");
-    const stop = page.locator("label select").filter({has:page.locator('option[value="1"]')});
+    const stop = page.locator("label select").filter({has:page.locator('option[value="1"],option[value="3"]')});
     const text = id => page.textContent("#" + id);
     const cleared = async () => {
       for (const id of ["banner","metrics","updatedAt"]) assert.equal(await page.isVisible("#"+id), false);
@@ -142,6 +142,27 @@ for (const allowed of [true, false]) {
     await done(other, () => page.click("#checkNowBtn"));
     assert.match(await text("fleetStatus"), /차량 좌표 1대/);
     assert.equal(await stop.inputValue(), other);
+    const choices = () => stop.locator("option").evaluateAll(items => items.map(item => item.value));
+    assert.deepEqual(await choices(), ["1","2"]);
+    await done("3", () => page.click("#toggleModeBtn"));
+    assert.deepEqual(await choices(), ["3","4"]);
+    assert.equal(await stop.inputValue(), "3");
+    assert.match(await text("modeTitle"), /위례신안인스빌 방향/);
+    await done("4", () => stop.selectOption("4"));
+    await done("1", () => page.click("#toggleModeBtn"));
+    assert.match(await text("modeTitle"), /삼성역 방향/);
     assert.deepEqual(faults, []);
   });
 }
+
+test("automatic commute windows use local time with exclusive end times", () => {
+  const vm = require("node:vm");
+  const fn = html.slice(html.indexOf("function computeAutoMode()"), html.indexOf("function refreshCurrentMode()"));
+  for (const [hour, minute, expected] of [
+    [6,59,null], [7,0,"출근"], [10,59,"출근"], [11,0,null],
+    [15,59,null], [16,0,"퇴근"], [22,59,"퇴근"], [23,0,null]
+  ]) {
+    const clock = class extends Date { constructor() { super(2027, 0, 2, hour, minute); } };
+    assert.equal(vm.runInNewContext(fn + "computeAutoMode()", {Date:clock}), expected);
+  }
+});

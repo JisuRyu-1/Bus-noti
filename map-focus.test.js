@@ -4,10 +4,11 @@ const source = require("node:fs").readFileSync("map-focus.js", "utf8");
 function make(geolocation) { const c = { navigator: { geolocation }, setTimeout: () => 0 }; vm.createContext(c); vm.runInContext(source, c); return c.MapFocus; }
 const f = make({ getCurrentPosition(ok) { ok({ coords: { latitude: 37.5, longitude: 127.1, accuracy: 10 } }); } });
 const a = { stationId: "a", stationSeq: 2, lat: 37.5, lng: 127.1 };
-const b = { stationId: "b", stationSeq: 5, lat: 37.51, lng: 127.1 };
+const b = { stationId: "b", stationSeq: 5, lat: 37.506, lng: 127.1 };
 const c = { stationId: "c", stationSeq: 12, lat: 37.5, lng: 127.1 };
-const stations = { boarding: { work: b }, turnaroundSeq: 10, list: [b, c, a], bySeq: { 2: a, 5: b, 12: c } };
-assert.equal(f.candidates(stations, "work", { lat: 37.5, lng: 127.1 })[0].stationId, "a");
+const stations = { boarding: { work: b }, turnaroundSeq: 10, list: [b, c, a, { ...a, stationSeq: 3, lat: 37.53 }], bySeq: { 2: a, 5: b, 12: c } };
+assert.deepEqual(f.candidates(stations, "work").map(s => s.stationId), ["b", "a"]);
+assert.equal(f.candidates({...stations, turnaroundSeq:null}, "work")[0], b);
 assert.equal(f.candidates(stations, "work", null).length, 2);
 const buses = [2, 5, 6, 12].map(sectOrd => ({ sectOrd, gpsY: "37.50", gpsX: "127.10" }));
 assert.equal(f.position({ sectOrd: 2, gpsY: "0", gpsX: "0" }, stations), a);
