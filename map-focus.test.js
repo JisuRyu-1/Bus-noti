@@ -18,3 +18,19 @@ assert.equal(f.allows(buses[3], stations, b), false);
 f.filter = { value: "opposite" }; assert.equal(f.allows(buses[3], stations, b), true);
 f.filter.value = "all"; assert.equal(f.allows(buses[0], stations, b), true);
 Promise.all([f.waitLocation(), make(null).waitLocation(), make({ getCurrentPosition(ok, fail) { fail(); } }).waitLocation(), make({ getCurrentPosition(ok) { ok({ coords: { latitude: 0, longitude: 0, accuracy: 10 } }); } }).waitLocation()]).then(([loc, missing, denied, invalid]) => { assert.equal(loc.lat, 37.5); assert.equal(missing, null); assert.equal(denied, null); assert.equal(invalid, null); console.log("map-focus tests passed"); }).catch(err => { console.error(err); process.exitCode = 1; });
+
+const vehicle = {vehId:"A", dataTm:"2026-12-31 08:00:00", rtDist:100, gpsY:37.5, gpsX:127};
+const samples = f.measureSpeeds([vehicle], new Map());
+assert.equal(vehicle.speedLabel, "측정 중");
+function speed(fields) {
+  const bus = {...vehicle, dataTm:"20261231080030", ...fields};
+  f.measureSpeeds([bus], samples);
+  return bus.speedLabel;
+}
+assert.equal(speed({rtDist:400}), "36 km/h");
+assert.equal(speed({rtDist:400, stopFlag:"1"}), "정차");
+assert.equal(speed({rtDist:null, gpsY:37.501}), "13 km/h");
+for (const change of [{rtDist:40}, {rtDist:9000}, {vehId:"B"}, {dataTm:vehicle.dataTm},
+  {dataTm:"20261231081000"}, {rtDist:null,gpsY:null}]) {
+  assert.equal(speed({rtDist:400, ...change}), "측정 중");
+}

@@ -142,6 +142,15 @@
   }
   .metric .value { font-size: 22px; font-weight: 700; }
   .metric .label { font-size: 12px; color: var(--muted); }
+  .fleet-marker {
+    display:flex; align-items:center; justify-content:center; gap:4px;
+    width:112px; height:32px; box-sizing:border-box; border:1px solid white;
+    border-radius:12px; color:white; font:700 12px/1 system-ui,sans-serif;
+    white-space:nowrap; box-shadow:0 2px 5px #0f172a55;
+  }
+  .fleet-marker.near { border-width:3px; box-shadow:0 0 0 1px #0f172a66,0 2px 6px #0f172a55; }
+  .fleet-marker svg { width:18px; height:20px; flex:none; }
+  #busTable td:first-child { white-space:nowrap; }
 </style>
 <link rel="stylesheet" href="leaflet/dist/leaflet.css">
 <script src="leaflet/dist/leaflet.js"></script>
@@ -343,13 +352,13 @@
     <div id="osm" hidden aria-label="343번 버스 노선 지도"></div>
     <div id="map" role="region" aria-label="343번 버스 노선 지도"></div>
     <p class="note" id="routePathNote" role="status" hidden></p>
-    <p class="note">마커 숫자는 차량번호 끝 4자리, 굵은 테두리는 선택 정류장 앞쪽의 최대 3대입니다. 지도에서 차량을 누르면 갱신할 때마다 해당 차량을 따라갑니다. ‘~’는 차량 좌표가 없어 정류소에 표시한 위치입니다.</p>
+    <p class="note">속도는 최근 구간의 추정 평균입니다. 위치 정보가 부족하면 ‘측정 중’, 정류장에 도착하면 ‘정차’로 표시합니다. 굵은 테두리는 접근 차량 최대 3대, ‘~’는 정류소 기준 위치입니다. 마커를 누르면 차량번호를 확인하고 해당 차량을 추적할 수 있습니다.</p>
 
     <table id="busTable">
       <caption id="table-heading">현재 운행 중인 343번 버스</caption>
       <thead>
         <tr>
-          <th scope="col">차량번호</th>
+          <th scope="col">추정 속도</th>
           <th scope="col">상태</th>
           <th scope="col">방향</th>
           <th scope="col">기준 정류소</th>
@@ -939,13 +948,13 @@
 
   function classifyDirection(bus, turnaroundSeq) {
     if (turnaroundSeq == null || !bus.sectOrd) {
-      return { color: "#4b5563", arrow: "🚌", badgeStyle: "background:#e5e7eb;color:#374151;", label: "방향 불명" };
+      return { color: "#4b5563", arrow: "?", badgeStyle: "background:#e5e7eb;color:#374151;", label: "방향 불명" };
     }
     var seq = Number(bus.sectOrd);
     if (seq <= turnaroundSeq) {
-      return { color: "#1a56db", arrow: "➡️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "➡️ 삼성역 경유 · 압구정역 방향" };
+      return { color: "#1a56db", arrow: "⬆️", badgeStyle: "background:#dbeafe;color:#1a56db;", label: "⬆️ 삼성역 경유 · 압구정역 방향" };
     }
-    return { color: "#ea580c", arrow: "⬅️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬅️ 위례신안인스빌 경유 · 복정역 방향" };
+    return { color: "#ea580c", arrow: "⬇️", badgeStyle: "background:#ffedd5;color:#9a3412;", label: "⬇️ 위례신안인스빌 경유 · 복정역 방향" };
   }
 
   var fleetStatus = document.getElementById("fleetStatus");
@@ -962,6 +971,7 @@
     fleetStatus.textContent = (followed ? followed.name + " 추적 중 · " : "") + fleetSummary;
   }
 
+  var speedSamples = new Map();
   var lastFleet = null;
   function focusStopChanged() { followed = null; initialView = true; lastFleet = null; runCheck(); }
   function focusFilterChanged() { if (lastFleet) renderBuses(lastFleet.buses, lastFleet.stations, lastFleet.stop); }
@@ -1003,7 +1013,7 @@
       var dir = classifyDirection(bus, turnaroundSeq);
       var row = document.createElement("tr");
       row.innerHTML =
-        "<td>" + escapeHtml(bus.plainNo || "-") + "</td>" +
+        "<td>" + escapeHtml(bus.speedLabel) + "</td>" +
         "<td>" + escapeHtml(stateLabel) + "</td>" +
         "<td><span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span></td>" +
         "<td>" + escapeHtml(station ? station.stationName : "정류소 " + bus.sectOrd) + "</td>" +
@@ -1021,7 +1031,6 @@
       if (validPosition(lat, lng)) {
         if (estimated) estimates++;
         var id = bus.vehId || bus.plainNo;
-        var name = bus.plainNo || id || "343";
         var position = new maps.LatLng(lat, lng);
         if (followed && followed.id === id) target = position;
         var near = approaching.indexOf(bus) !== -1;
@@ -1029,21 +1038,26 @@
           position: position,
           map: map,
           icon: {
-            content: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + dir.color +
-              ';color:#fff;border:' + (near ? '3px solid #fff' : '1px solid #fff') + ';border-radius:12px;padding:2px 7px;font-size:12px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,0.35);">' +
-              dir.arrow + ' ' + escapeHtml(String(name).slice(-4)) + (estimated ? '~' : '') + '</div>',
-            anchor: new maps.Point(20, 10)
+            content: '<div class="fleet-marker' + (near ? ' near' : '') + '" style="background:' + dir.color + '">' +
+              '<svg viewBox="0 0 20 22" aria-hidden="true" fill="white">' +
+              '<rect x="2" y="1" width="16" height="18" rx="4"/><path d="M4 17h3v4H4zm9 0h3v4h-3z"/>' +
+              '<g fill="' + dir.color + '"><rect x="7" y="2.5" width="6" height="1.5" rx=".75"/>' +
+              '<rect x="4" y="5" width="12" height="7" rx="1.5"/><circle cx="6" cy="15.5" r="1.4"/>' +
+              '<circle cx="14" cy="15.5" r="1.4"/></g></svg>' +
+              '<span>' + dir.arrow + '</span> ' + escapeHtml(bus.speedLabel) + (estimated ? '~' : '') + '</div>',
+            anchor: new maps.Point(56, 16)
           }
         });
         var infoWindow = new maps.InfoWindow({
           content: "<div style='padding:8px 10px;font-size:13px;'>" +
             "<strong>" + escapeHtml(bus.plainNo || "343번 버스") + "</strong> " +
             "<span class=\"badge\" style=\"" + dir.badgeStyle + "\">" + escapeHtml(dir.label) + "</span><br/>" +
+            "추정 평균 속도 · " + escapeHtml(bus.speedLabel) + "<br/>" +
             (estimated ? "정류소 기준" : "차량 좌표") + " · " + escapeHtml(stateLabel) + " · " + escapeHtml(station ? station.stationName : "정류소 정보 없음") + "</div>"
         });
         maps.Event.addListener(marker, "click", function () {
           if (id) {
-            followed = { id: id, name: name };
+            followed = { id: id, name: "선택 차량" };
             map.setCenter(position);
             map.setZoom(16);
             updateFleetStatus();
@@ -1176,6 +1190,7 @@
         try {
           var buses = await loadBusPositions(serviceKey, check.signal);
           if (activeCheck !== check) return;
+          speedSamples = MapFocus.measureSpeeds(buses, speedSamples);
           renderBuses(buses, stations, stop);
         } catch (error) {
           if (activeCheck !== check) return;

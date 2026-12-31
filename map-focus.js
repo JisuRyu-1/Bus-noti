@@ -1,4 +1,45 @@
 var MapFocus = {};
+// Compare provider timestamps, never the browser's polling interval.
+MapFocus.sampleTime = function (value) {
+    var parts = String(value || "").trim().match(/^(\d{4})-?(\d\d)-?(\d\d)[ T]?(\d\d):?(\d\d):?(\d\d)(?:\.\d+)?$/);
+    if (!parts) return NaN;
+    return Date.UTC(+parts[1], parts[2] - 1, +parts[3], +parts[4], +parts[5], +parts[6]) / 1000;
+};
+
+MapFocus.measureSpeeds = function (buses, previous) {
+    var next = new Map();
+    buses.forEach(function (bus) {
+        var id = String(bus.vehId || bus.plainNo || "");
+        var time = MapFocus.sampleTime(bus.dataTm);
+        var distance = /^\d+(\.\d+)?$/.test(String(bus.rtDist)) ? Number(bus.rtDist) : NaN;
+        var point = { lat: parseFloat(bus.gpsY), lng: parseFloat(bus.gpsX) };
+        var stopped = String(bus.stopFlag) === "1";
+        bus.speedLabel = stopped ? "정차" : "측정 중";
+        if (!id || !Number.isFinite(time)) return;
+        var old = previous.get(id);
+        if (old && time <= old.time) {
+            next.set(id, old);
+            if (!stopped && time === old.time) bus.speedLabel = old.speed || "측정 중";
+            return;
+        }
+        var sample = { time: time, distance: distance, point: point };
+        next.set(id, sample);
+        if (!old || stopped) return;
+        var seconds = time - old.time;
+        if (seconds < 5 || seconds > 180) return;
+        var meters = distance - old.distance;
+        // Never substitute the nearest station for a missing vehicle coordinate.
+        if ((!Number.isFinite(meters) || meters === 0) && MapFocus.valid(point) && MapFocus.valid(old.point)) {
+            meters = MapFocus.distance(old.point, point);
+        }
+        var speed = 3.6 * meters / seconds;
+        if (speed > 0 && speed <= 120) {
+            sample.speed = Math.max(1, Math.round(speed)) + " km/h";
+            bus.speedLabel = sample.speed;
+        }
+    });
+    return next;
+};
 MapFocus.distance = function (a, b) { return 111320 * Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)); };
 MapFocus.valid = function (p) { return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.lat > 37 && p.lat < 38 && p.lng > 126 && p.lng < 128; };
 MapFocus.locate = function () { if (!MapFocus.locationPromise) MapFocus.locationPromise = new Promise(function (resolve) { if (!navigator.geolocation) return resolve(null); navigator.geolocation.getCurrentPosition(function (p) { var loc = { lat: p.coords.latitude, lng: p.coords.longitude }; resolve(MapFocus.valid(loc) && p.coords.accuracy <= 3000 ? loc : null); }, function () { resolve(null); }, { timeout: 8000, maximumAge: 60000 }); }); return MapFocus.locationPromise; };

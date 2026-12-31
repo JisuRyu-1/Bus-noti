@@ -44,7 +44,7 @@ for (const allowed of [true, false]) {
         return fetch(url, options);
       };
     });
-    let arrivalError = false, fleetError = false, hold;
+    let sample = 0, arrivalError = false, fleetError = false, hold;
     await page.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.origin !== origin) return route.abort();
@@ -61,7 +61,12 @@ for (const allowed of [true, false]) {
       }
       if (url.pathname.includes("/buspos/")) {
         if (fleetError) return route.fulfill({status:502});
-        itemList = [1, 3].map(sectOrd => ({sectOrd, plainNo:"BUS"+sectOrd, gpsY:37.50, gpsX:127.1}));
+        sample++;
+        itemList = [1, 3].map(sectOrd => ({
+          sectOrd, plainNo:"BUS"+sectOrd, gpsY:37.50, gpsX:127.1,
+          dataTm:"202612311400" + String(sample * 5).padStart(2,"0"),
+          rtDist:sample * 50, stopFlag:sectOrd === 3 ? 1 : 0
+        }));
       }
       return route.fulfill({json:{msgHeader:{headerCd:0},msgBody:{itemList}}});
     });
@@ -144,8 +149,17 @@ for (const allowed of [true, false]) {
     assert.equal(await stop.inputValue(), other);
     const choices = () => stop.locator("option").evaluateAll(items => items.map(item => item.value));
     assert.deepEqual(await choices(), ["1","2"]);
+    assert.match(await text("busTable"), /⬆️.*압구정역 방향/);
+    assert.match(await text("osm"), /⬆️ 36 km\/h/);
+    assert.match(await text("busTable"), /36 km\/h/);
+    assert.doesNotMatch(await text("busTable"), /BUS1/);
+    assert.equal(await page.locator(".fleet-marker svg").count(), 1);
+    await page.locator(".fleet-marker").click();
+    assert.match(await page.textContent(".leaflet-popup-content"), /BUS1/);
     await done("3", () => page.click("#toggleModeBtn"));
     assert.deepEqual(await choices(), ["3","4"]);
+    assert.match(await text("busTable"), /⬇️.*복정역 방향/);
+    assert.match(await text("osm"), /⬇️ 정차/);
     assert.equal(await stop.inputValue(), "3");
     assert.match(await text("modeTitle"), /위례신안인스빌 방향/);
     await done("4", () => stop.selectOption("4"));
